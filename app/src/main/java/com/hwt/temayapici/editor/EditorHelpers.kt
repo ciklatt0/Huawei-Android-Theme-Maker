@@ -88,6 +88,20 @@ fun selectedIconBitmap(context: Context, uri: Uri): Bitmap? = runCatching {
     }.getOrNull()
 }
 
+/** Decodes a gallery image at preview resolution without loading the full-size bitmap. */
+fun selectedWallpaperBitmap(context: Context, uri: Uri, maxDimension: Int = 960): Bitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        BitmapFactory.decodeStream(input, null, bounds)
+    }
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+    val sample = maxOf(1, (maxOf(bounds.outWidth, bounds.outHeight) + maxDimension - 1) / maxDimension)
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        BitmapFactory.decodeStream(input, null, options)
+    }
+}.getOrNull()
+
 fun drawableToBitmap(drawable: Drawable, targetSize: Int): Bitmap {
     val width = drawable.intrinsicWidth.coerceAtLeast(targetSize)
     val height = drawable.intrinsicHeight.coerceAtLeast(targetSize)
