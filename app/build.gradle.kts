@@ -8,7 +8,9 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.hwt.temayapici"
+        // Orijinal APK telefonda duruyorsa aynı paket adı imza farkı yüzünden
+        // "uygulama yüklenmedi" hatası verir. Ayrı kimlik yan yana kurulmasını sağlar.
+        applicationId = "com.hwt.temayapici.rebuilt"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
