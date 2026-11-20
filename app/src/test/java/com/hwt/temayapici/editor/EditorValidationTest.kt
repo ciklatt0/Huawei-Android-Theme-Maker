@@ -1,5 +1,6 @@
 package com.hwt.temayapici.editor
 
+import com.hwt.temayapici.model.IconFrameStyle
 import com.hwt.temayapici.model.PopupColorGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,11 +18,22 @@ class EditorValidationTest {
     fun invalidHexIsReported() {
         val state = EditorState()
         state.appColorOverrides["com.a\u0000theme.xml\u0003c"] = "red"
+        state.iconFrameStyle = IconFrameStyle.ROUNDED
+        state.iconFrameOutline = true
         state.iconFrameColor = "#ZZZ"
         val invalid = invalidColorEntries(state)
         assertEquals(2, invalid.size)
         assertTrue(invalid.any { it.contains("Uygulama rengi") })
         assertTrue(invalid.any { it.contains("İkon çerçeve") })
+    }
+
+    @Test
+    fun invalidFrameColorIgnoredWhenOutlineIsOff() {
+        val state = EditorState()
+        state.iconFrameStyle = IconFrameStyle.CIRCLE
+        state.iconFrameOutline = false
+        state.iconFrameColor = "#ZZZ"
+        assertTrue(invalidColorEntries(state).isEmpty())
     }
 
     @Test

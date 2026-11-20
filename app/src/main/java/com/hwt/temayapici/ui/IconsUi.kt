@@ -27,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +75,8 @@ fun IconsPage(
     chooseFrame: () -> Unit,
     onFrameStyleChange: (IconFrameStyle?) -> Unit,
     onFrameColorChange: (String) -> Unit,
+    iconFrameOutline: Boolean,
+    onFrameOutlineChange: (Boolean) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val visibleSlots = state.launcherSlots.filter { slot ->
@@ -99,12 +102,22 @@ fun IconsPage(
                 style = state.iconFrameStyle,
                 customImage = state.iconFrameImage,
                 frameColor = state.iconFrameColor,
+                drawOutline = iconFrameOutline,
                 chooseCustomImage = chooseFrame,
                 onStyleChange = onFrameStyleChange,
                 onColorChange = onFrameColorChange,
+                onOutlineChange = onFrameOutlineChange,
             )
         }
-        item { IconPhonePreview(state, brand, frameStyle = state.iconFrameStyle) }
+        item {
+            IconPhonePreview(
+                state = state,
+                brand = brand,
+                frameStyle = state.iconFrameStyle,
+                frameColor = state.iconFrameColor,
+                drawOutline = iconFrameOutline,
+            )
+        }
         item {
             OutlinedTextField(
                 value = query,
@@ -142,21 +155,23 @@ fun IconFrameEditor(
     style: IconFrameStyle?,
     customImage: Uri?,
     frameColor: String,
+    drawOutline: Boolean,
     chooseCustomImage: () -> Unit,
     onStyleChange: (IconFrameStyle?) -> Unit,
     onColorChange: (String) -> Unit,
+    onOutlineChange: (Boolean) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("İkon çerçevesi", fontWeight = FontWeight.SemiBold)
+            Text("İkon şekli", fontWeight = FontWeight.SemiBold)
             Text(
                 if (brand == ThemeBrand.HUAWEI) {
-                    "Şekil; maskayı, arka planı ve çerçeveyi tüm Huawei launcher ikonlarına uygular. Kaynak mevcut temanın görünümünü korur."
+                    "Şekil; maskayı ve arka planı değiştirir. Çerçeve kapalıyken ikonun üzerine çizgi eklenmez."
                 } else {
-                    "Şekil, seçtiğin ikonların PNG dosyasına işlenir. Kaynak seçeneği değişikliği kapatır."
+                    "Şekil, seçtiğin ikonların PNG dosyasına işlenir. Çerçeve kapalıyken kontur çizilmez."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -165,6 +180,7 @@ fun IconFrameEditor(
                 Color(android.graphics.Color.parseColor(frameColor))
             }.getOrDefault(Color(0xFF8AB4F8))
                 .takeIf { it.alpha > 0.01f } ?: Color(0xFF8AB4F8)
+            val previewShape = frameClipShape(style)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -172,8 +188,15 @@ fun IconFrameEditor(
                 Box(
                     modifier = Modifier
                         .size(46.dp)
-                        .clip(frameClipShape(style))
-                        .background(previewColor.copy(alpha = 0.85f)),
+                        .clip(previewShape)
+                        .background(previewColor.copy(alpha = 0.85f))
+                        .then(
+                            if (drawOutline && style != null) {
+                                Modifier.border(2.dp, previewColor, previewShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -186,7 +209,7 @@ fun IconFrameEditor(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Şekil önizlemesi", style = MaterialTheme.typography.labelMedium)
                     Text(
-                        "Seçim maskayı, arka planı ve çerçeveyi birlikte değiştirir.",
+                        "Şekil ayrı, çizgi ayrı ayardır.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -228,13 +251,28 @@ fun IconFrameEditor(
                     TextButton(onClick = { onStyleChange(null) }) { Text("Kaldır") }
                 }
             }
-            if (style != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Çerçeve çiz", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Kapalıyken sadece şekil değişir, ikona çizgi binmez.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = drawOutline, onCheckedChange = onOutlineChange)
+            }
+            if (style != null && drawOutline) {
                 HexColorField(
                     value = frameColor,
                     onValueChange = onColorChange,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Çerçeve rengi (şeffaf olabilir)") },
-                    supportingText = { Text("Özel PNG için şeffaf arka planlı 192×192 dosya seçin.") },
+                    label = { Text("Çerçeve rengi") },
+                    supportingText = { Text("İnce bir kontur çizilir. Şeffaf renk çizgiyi gizler.") },
                 )
             }
         }
@@ -243,7 +281,13 @@ fun IconFrameEditor(
 
 /** Theme Studio'daki canlı ikon alanından esinlenen, dışa aktarılmayan cihaz önizlemesi. */
 @Composable
-fun IconPhonePreview(state: EditorState, brand: ThemeBrand, frameStyle: IconFrameStyle?) {
+fun IconPhonePreview(
+    state: EditorState,
+    brand: ThemeBrand,
+    frameStyle: IconFrameStyle?,
+    frameColor: String,
+    drawOutline: Boolean,
+) {
     val context = LocalContext.current
     val previewSlots = state.launcherSlots.take(6)
     Card(Modifier.fillMaxWidth()) {
@@ -301,6 +345,8 @@ fun IconPhonePreview(state: EditorState, brand: ThemeBrand, frameStyle: IconFram
                                     replacement = state.iconOverrides[iconOverrideKey(slot, brand)],
                                     context = context,
                                     frameStyle = frameStyle,
+                                    frameColor = frameColor,
+                                    drawOutline = drawOutline,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -319,11 +365,17 @@ fun PhonePreviewIcon(
     replacement: Uri?,
     context: Context,
     frameStyle: IconFrameStyle? = null,
+    frameColor: String = "#00000000",
+    drawOutline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val icon = remember(slot.entryName, replacement) {
         replacement?.let { selectedIconBitmap(context, it) } ?: launcherIconBitmap(context, slot)
     }
+    val outlineColor = runCatching { Color(android.graphics.Color.parseColor(frameColor)) }
+        .getOrDefault(Color.Transparent)
+        .takeIf { it.alpha > 0.01f }
+    val previewShape = frameClipShape(frameStyle)
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -332,8 +384,15 @@ fun PhonePreviewIcon(
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(frameClipShape(frameStyle))
-                .background(Color.White.copy(alpha = 0.90f)),
+                .clip(previewShape)
+                .background(Color.White.copy(alpha = 0.90f))
+                .then(
+                    if (drawOutline && outlineColor != null) {
+                        Modifier.border(2.dp, outlineColor, previewShape)
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (icon != null) {

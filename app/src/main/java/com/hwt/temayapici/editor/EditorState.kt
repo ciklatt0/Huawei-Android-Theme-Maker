@@ -45,6 +45,7 @@ class EditorState {
     var iconFrameStyle by mutableStateOf<IconFrameStyle?>(null)
     var iconFrameImage by mutableStateOf<Uri?>(null)
     var iconFrameColor by mutableStateOf("#00000000")
+    var iconFrameOutline by mutableStateOf(false)
 
     val appColorOverrides = mutableStateMapOf<String, String>()
     val appBackgroundOverrides = mutableStateMapOf<String, Uri>()
@@ -70,6 +71,7 @@ class EditorState {
         iconFrameStyle = null
         iconFrameImage = null
         iconFrameColor = "#00000000"
+        iconFrameOutline = false
         xiaomiPluginArchiveOverrides.clear()
         xiaomiPluginFileOverrides.clear()
         xiaomiPluginColorOverrides.clear()
@@ -111,6 +113,7 @@ fun EditorState.asExportRequest() = ExportRequest(
     iconFrameStyle = iconFrameStyle,
     iconFrameImage = iconFrameImage,
     iconFrameColor = iconFrameColor,
+    iconFrameOutline = iconFrameOutline,
     regularFont = regularFont,
     boldFont = boldFont,
     homeWallpaper = homeWallpaper,
@@ -140,5 +143,7 @@ fun invalidColorEntries(state: EditorState, maxShown: Int = 5): List<String> = b
     state.popupDecorations.forEach { (key, decoration) ->
         if (!isValidHexColor(decoration.backgroundColor)) add("Kutucuk [$key] = \"${decoration.backgroundColor}\"")
     }
-    if (!isValidHexColor(state.iconFrameColor)) add("İkon çerçeve rengi = \"${state.iconFrameColor}\"")
+    if (state.iconFrameOutline && state.iconFrameStyle != null && !isValidHexColor(state.iconFrameColor)) {
+        add("İkon çerçeve rengi = \"${state.iconFrameColor}\"")
+    }
 }.take(maxShown)

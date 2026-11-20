@@ -144,19 +144,23 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         }
     }
 
-    /** Creates the optional Huawei frame overlay; a transparent color removes a square source border. */
-    fun iconBorderPng(style: IconFrameStyle, color: String): ByteArray {
+    /**
+     * Optional Huawei outline. Off by default: the source theme's border layer is
+     * empty, and a full-canvas stroke covers the icon edges. When enabled, the
+     * line hugs the selected shape instead.
+     */
+    fun iconBorderPng(style: IconFrameStyle, color: String, drawOutline: Boolean): ByteArray {
         val output = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(output)
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            if (style != IconFrameStyle.CUSTOM) {
+            if (drawOutline && style != IconFrameStyle.CUSTOM) {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     this.color = Color.parseColor(color)
                     this.style = Paint.Style.STROKE
-                    strokeWidth = 3f
+                    strokeWidth = 2f
                 }
-                drawFrameShape(canvas, style, paint, inset = 2f)
+                drawFrameShape(canvas, style, paint, inset = BACKGROUND_INSET)
             }
             return encode(output, "icon_border.png")
         } finally {
@@ -174,6 +178,7 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         style: IconFrameStyle,
         frameColor: String,
         customImage: Uri?,
+        drawOutline: Boolean,
     ): ByteArray {
         if (style == IconFrameStyle.CUSTOM) {
             if (customImage == null) return iconPng(source)
@@ -198,16 +203,18 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
                     )
                     canvas.restore()
                 } ?: canvas.drawBitmap(rendered, 0f, 0f, null)
-                runCatching { Color.parseColor(frameColor) }.getOrNull()
-                    ?.takeIf { Color.alpha(it) != 0 }
-                    ?.let { border ->
-                        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = border
-                            this.style = Paint.Style.STROKE
-                            strokeWidth = 3f
+                if (drawOutline) {
+                    runCatching { Color.parseColor(frameColor) }.getOrNull()
+                        ?.takeIf { Color.alpha(it) != 0 }
+                        ?.let { border ->
+                            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = border
+                                this.style = Paint.Style.STROKE
+                                strokeWidth = 2f
+                            }
+                            drawFrameShape(canvas, style, paint, inset = 4f)
                         }
-                        drawFrameShape(canvas, style, paint, inset = 2f)
-                    }
+                }
                 encode(output, "shaped_icon.png")
             } finally {
                 output.recycle()

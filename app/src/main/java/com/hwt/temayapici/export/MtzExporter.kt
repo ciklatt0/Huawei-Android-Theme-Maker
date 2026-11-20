@@ -293,6 +293,7 @@ class MtzExporter(
             style = style,
             frameColor = request.iconFrameColor,
             customImage = request.iconFrameImage,
+            drawOutline = request.iconFrameOutline,
         )
     }
 

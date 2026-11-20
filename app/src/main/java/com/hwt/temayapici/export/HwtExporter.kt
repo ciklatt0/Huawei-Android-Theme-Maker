@@ -280,7 +280,11 @@ class HwtExporter(
                     // Bu katman launcher'da görünen asıl silueti çizer. Sadece
                     // maskeyi değiştirirsek seçilen şekil temada görünmez.
                     "icon_background_01.png" to transformer.iconBackgroundPng(style, request.iconFrameImage),
-                    "icon_border.png" to transformer.iconBorderPng(style, request.iconFrameColor),
+                    "icon_border.png" to transformer.iconBorderPng(
+                        style,
+                        request.iconFrameColor,
+                        request.iconFrameOutline,
+                    ),
                 )
             }.orEmpty()
             val replacements = request.iconOverrides

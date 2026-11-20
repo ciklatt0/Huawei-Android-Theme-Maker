@@ -896,6 +896,8 @@ private fun HwtThemeApp() {
                             if (style != IconFrameStyle.CUSTOM) state.iconFrameImage = null
                         },
                         onFrameColorChange = { state.iconFrameColor = it },
+                        iconFrameOutline = state.iconFrameOutline,
+                        onFrameOutlineChange = { state.iconFrameOutline = it },
                     )
 
                     EditorPage.EXPORT -> ExportPage(

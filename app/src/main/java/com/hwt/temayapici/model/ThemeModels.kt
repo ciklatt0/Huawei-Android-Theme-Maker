@@ -73,6 +73,8 @@ data class ExportRequest(
     val iconFrameStyle: IconFrameStyle? = null,
     val iconFrameImage: Uri? = null,
     val iconFrameColor: String = "#00000000",
+    /** Draws a thin outline over the shape. Shape and mask stay active when false. */
+    val iconFrameOutline: Boolean = false,
     val regularFont: Uri?,
     val boldFont: Uri?,
     val homeWallpaper: Uri?,
