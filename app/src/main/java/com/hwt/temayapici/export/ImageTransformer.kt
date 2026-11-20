@@ -80,14 +80,65 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
                     source.recycle()
                 }
             } else {
+                // EMUI, ikon resmini arka planın içine biraz boşluk bırakarak
+                // yerleştirir. Maskeyi tüm 192×192 alana yayarsak şekil seçimi
+                // gerçek temada bozuk görünür.
                 drawFrameShape(
                     canvas = canvas,
                     style = style,
                     paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE },
-                    inset = 0f,
+                    inset = MASK_INSET,
                 )
             }
             return encode(output, "icon_mask.png")
+        } finally {
+            output.recycle()
+        }
+    }
+
+    /**
+     * Huawei launcher'da görünen ikon siluetini bu yarım saydam katman çizer.
+     * Sadece maskeyi değiştirip bunu korursak daire/yuvarlatılmış seçimi
+     * dışa aktarılan temada görünmez.
+     */
+    fun iconBackgroundPng(style: IconFrameStyle, customImage: Uri?): ByteArray {
+        val output = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(output)
+            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            if (style == IconFrameStyle.CUSTOM) {
+                requireNotNull(customImage) { "Özel ikon çerçevesi için şeffaf PNG seçin." }
+                val source = decode(customImage)
+                val mask = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+                try {
+                    Canvas(mask).drawBitmap(
+                        source,
+                        null,
+                        RectF(0f, 0f, ICON_SIZE.toFloat(), ICON_SIZE.toFloat()),
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+                    )
+                    canvas.drawColor(Color.argb(26, 0, 0, 0))
+                    canvas.drawBitmap(
+                        mask,
+                        0f,
+                        0f,
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                        },
+                    )
+                } finally {
+                    source.recycle()
+                    mask.recycle()
+                }
+            } else {
+                drawFrameShape(
+                    canvas = canvas,
+                    style = style,
+                    paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(26, 0, 0, 0) },
+                    inset = BACKGROUND_INSET,
+                )
+            }
+            return encode(output, "icon_background_01.png")
         } finally {
             output.recycle()
         }
@@ -172,14 +223,24 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         return Path().apply {
             when (style) {
                 IconFrameStyle.SQUARE -> addRect(rect, Path.Direction.CW)
-                IconFrameStyle.ROUNDED -> addRoundRect(rect, 28f, 28f, Path.Direction.CW)
+                IconFrameStyle.ROUNDED -> addRoundRect(
+                    rect,
+                    frameCornerRadius(style, inset),
+                    frameCornerRadius(style, inset),
+                    Path.Direction.CW,
+                )
                 IconFrameStyle.CIRCLE -> addCircle(
                     ICON_SIZE / 2f,
                     ICON_SIZE / 2f,
                     ICON_SIZE / 2f - inset,
                     Path.Direction.CW,
                 )
-                IconFrameStyle.SQUIRCLE -> addRoundRect(rect, 48f, 48f, Path.Direction.CW)
+                IconFrameStyle.SQUIRCLE -> addRoundRect(
+                    rect,
+                    frameCornerRadius(style, inset),
+                    frameCornerRadius(style, inset),
+                    Path.Direction.CW,
+                )
                 IconFrameStyle.CUSTOM -> return null
             }
         }
@@ -217,8 +278,8 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
             IconFrameStyle.SQUARE -> canvas.drawRect(left, top, right, bottom, paint)
             IconFrameStyle.ROUNDED -> canvas.drawRoundRect(
                 RectF(left, top, right, bottom),
-                28f,
-                28f,
+                frameCornerRadius(style, inset),
+                frameCornerRadius(style, inset),
                 paint,
             )
             IconFrameStyle.CIRCLE -> canvas.drawCircle(
@@ -229,11 +290,21 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
             )
             IconFrameStyle.SQUIRCLE -> canvas.drawRoundRect(
                 RectF(left, top, right, bottom),
-                48f,
-                48f,
+                frameCornerRadius(style, inset),
+                frameCornerRadius(style, inset),
                 paint,
             )
             IconFrameStyle.CUSTOM -> Unit
+        }
+    }
+
+    /** Keeps corner radii proportional when the shape is inset for mask/background layers. */
+    private fun frameCornerRadius(style: IconFrameStyle, inset: Float): Float {
+        val available = (ICON_SIZE - 2f * inset).coerceAtLeast(1f)
+        return when (style) {
+            IconFrameStyle.ROUNDED -> 28f * available / ICON_SIZE
+            IconFrameStyle.SQUIRCLE -> 48f * available / ICON_SIZE
+            else -> 0f
         }
     }
 
@@ -429,5 +500,7 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
 
     private companion object {
         const val ICON_SIZE = 192
+        const val MASK_INSET = 48f
+        const val BACKGROUND_INSET = 20f
     }
 }

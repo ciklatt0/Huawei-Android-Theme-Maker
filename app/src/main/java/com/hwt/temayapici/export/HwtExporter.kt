@@ -238,14 +238,17 @@ class HwtExporter(
                 mapOf(
                     "icon_mask.png" to frameMask,
                     "icon_shortcut_mask.png" to frameMask,
+                    // Bu katman launcher'da görünen asıl silueti çizer. Sadece
+                    // maskeyi değiştirirsek seçilen şekil temada görünmez.
+                    "icon_background_01.png" to transformer.iconBackgroundPng(style, request.iconFrameImage),
                     "icon_border.png" to transformer.iconBorderPng(style, request.iconFrameColor),
                 )
             }.orEmpty()
 
-            // Keep Huawei's mask, shortcut, dynamic-icon and unedited package
-            // files. Replacing the whole archive with only selected icons makes
-            // EMUI silently ignore the icon package on a number of EMUI 10/11
-            // builds.
+            // Keep Huawei's mask, background, border, dynamic-icon and unedited
+            // package files. Replacing the whole archive with only selected
+            // icons makes EMUI silently ignore the icon package on a number of
+            // EMUI 10/11 builds.
             if (sourceIcons != null && isZipData(sourceIcons)) {
                 ZipInputStream(ByteArrayInputStream(sourceIcons)).use { source ->
                     var entry = source.nextEntry

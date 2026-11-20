@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +56,15 @@ import com.hwt.temayapici.model.IconFrameStyle
 import com.hwt.temayapici.model.LauncherIconSlot
 import com.hwt.temayapici.model.ThemeBrand
 import com.hwt.temayapici.ui.common.HexColorField
+
+private fun frameClipShape(style: IconFrameStyle?): Shape = when (style) {
+    null -> RoundedCornerShape(12.dp)
+    IconFrameStyle.SQUARE -> RoundedCornerShape(0.dp)
+    IconFrameStyle.ROUNDED -> RoundedCornerShape(12.dp)
+    IconFrameStyle.CIRCLE -> CircleShape
+    IconFrameStyle.SQUIRCLE -> RoundedCornerShape(22.dp)
+    IconFrameStyle.CUSTOM -> RoundedCornerShape(12.dp)
+}
 
 @Composable
 fun IconsPage(
@@ -93,7 +104,7 @@ fun IconsPage(
                 onColorChange = onFrameColorChange,
             )
         }
-        item { IconPhonePreview(state, brand) }
+        item { IconPhonePreview(state, brand, frameStyle = state.iconFrameStyle) }
         item {
             OutlinedTextField(
                 value = query,
@@ -143,13 +154,44 @@ fun IconFrameEditor(
             Text("İkon çerçevesi", fontWeight = FontWeight.SemiBold)
             Text(
                 if (brand == ThemeBrand.HUAWEI) {
-                    "Çerçeve tüm Huawei launcher ikonlarına uygulanır. Kaynak seçeneği mevcut temanın maskesini korur."
+                    "Şekil; maskayı, arka planı ve çerçeveyi tüm Huawei launcher ikonlarına uygular. Kaynak mevcut temanın görünümünü korur."
                 } else {
                     "Şekil, seçtiğin ikonların PNG dosyasına işlenir. Kaynak seçeneği değişikliği kapatır."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val previewColor = runCatching {
+                Color(android.graphics.Color.parseColor(frameColor))
+            }.getOrDefault(Color(0xFF8AB4F8))
+                .takeIf { it.alpha > 0.01f } ?: Color(0xFF8AB4F8)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(frameClipShape(style))
+                        .background(previewColor.copy(alpha = 0.85f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Aa",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Şekil önizlemesi", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "Seçim maskayı, arka planı ve çerçeveyi birlikte değiştirir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             listOf(
                 null to "Kaynak",
                 IconFrameStyle.SQUARE to IconFrameStyle.SQUARE.title,
@@ -201,7 +243,7 @@ fun IconFrameEditor(
 
 /** Theme Studio'daki canlı ikon alanından esinlenen, dışa aktarılmayan cihaz önizlemesi. */
 @Composable
-fun IconPhonePreview(state: EditorState, brand: ThemeBrand) {
+fun IconPhonePreview(state: EditorState, brand: ThemeBrand, frameStyle: IconFrameStyle?) {
     val context = LocalContext.current
     val previewSlots = state.launcherSlots.take(6)
     Card(Modifier.fillMaxWidth()) {
@@ -258,6 +300,7 @@ fun IconPhonePreview(state: EditorState, brand: ThemeBrand) {
                                     slot = slot,
                                     replacement = state.iconOverrides[iconOverrideKey(slot, brand)],
                                     context = context,
+                                    frameStyle = frameStyle,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -275,6 +318,7 @@ fun PhonePreviewIcon(
     slot: LauncherIconSlot,
     replacement: Uri?,
     context: Context,
+    frameStyle: IconFrameStyle? = null,
     modifier: Modifier = Modifier,
 ) {
     val icon = remember(slot.entryName, replacement) {
@@ -288,7 +332,7 @@ fun PhonePreviewIcon(
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(frameClipShape(frameStyle))
                 .background(Color.White.copy(alpha = 0.90f)),
             contentAlignment = Alignment.Center,
         ) {
