@@ -225,9 +225,6 @@ class HwtExporter(
 
     private fun createIconsArchive(request: ExportRequest): ByteArray = ByteArrayOutputStream().use { output ->
         ZipOutputStream(output).use { icons ->
-            val replacements = request.iconOverrides
-                .mapKeys { (packageName, _) -> "$packageName.png" }
-                .mapKeys { (path, _) -> path.lowercase() }
             val copied = linkedSetOf<String>()
             val sourceIcons = readBaseOuterEntry("icons")
             val transformer = ImageTransformer(contentResolver)
@@ -245,26 +242,28 @@ class HwtExporter(
                 )
             }.orEmpty()
 
-            // Keep Huawei's mask, background, border, dynamic-icon and unedited
-            // package files. Replacing the whole archive with only selected
-            // icons makes EMUI silently ignore the icon package on a number of
-            // EMUI 10/11 builds.
+            // Theme Store indekslemesi arşivdeki girdi sayısına göre uzuyor.
+            // kaynak HWT'deki 2604 paket ikonunun tamamını kopyalamak çıktıyı
+            // gereksiz yere ~17 MB şişiriyor. Launcher'ın ihtiyaç duyduğu sabit
+            // dosyaları ve kullanıcının seçtiği ikonları yazmak yeterli.
+            val preservedNames = setOf(
+                "config.xml",
+                "icon_mask.png",
+                "icon_shortcut_mask.png",
+                "icon_background_01.png",
+                "icon_border.png",
+                "folder_icon_cover.png",
+                "sym.def.app.icon.png",
+            )
             if (sourceIcons != null && isZipData(sourceIcons)) {
                 ZipInputStream(ByteArrayInputStream(sourceIcons)).use { source ->
                     var entry = source.nextEntry
                     while (entry != null) {
                         val path = entry.name.replace('\\', '/')
                         val normalized = path.lowercase()
-                        val replacement = replacements[normalized]
-                        val frameReplacement = frameEntries[normalized]
-                        if (!entry.isDirectory && frameReplacement != null && normalized !in copied) {
-                            writeBytes(icons, path, frameReplacement)
-                            copied += normalized
-                        } else if (!entry.isDirectory && replacement != null && normalized !in copied) {
-                            writeBytes(icons, path, transformer.iconPng(replacement, frameMask))
-                            copied += normalized
-                        } else if (normalized !in copied) {
-                            writeBytes(icons, path, if (entry.isDirectory) ByteArray(0) else source.readBytes())
+                        val preserved = normalized in preservedNames || normalized.startsWith("icon_background_")
+                        if (!entry.isDirectory && preserved && normalized !in copied) {
+                            writeBytes(icons, path, frameEntries[normalized] ?: source.readBytes())
                             copied += normalized
                         }
                         source.closeEntry()
