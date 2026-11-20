@@ -62,6 +62,7 @@ class EditorState {
     var exportResult by mutableStateOf<String?>(null)
 
     fun clearPackageEdits() {
+        failure = null
         appColorOverrides.clear()
         appBackgroundOverrides.clear()
         popupColorOverrides.clear()

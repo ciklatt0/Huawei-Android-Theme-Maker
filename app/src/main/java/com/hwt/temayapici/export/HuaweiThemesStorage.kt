@@ -53,25 +53,31 @@ object HuaweiThemesStorage {
         check(pendingFile.isFile && pendingFile.length() > 0L) {
             "Geçici HWT dosyası oluşturulamadı."
         }
-        val outputFile = File(themesFolder(), fileName)
+        val folder = themesFolder()
+        val outputFile = uniqueOutputFile(folder, fileName)
         runCatching {
-            Files.move(
-                pendingFile.toPath(),
-                outputFile.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING,
-            )
+            Files.move(pendingFile.toPath(), outputFile.toPath(), StandardCopyOption.ATOMIC_MOVE)
         }.getOrElse {
-            Files.move(
-                pendingFile.toPath(),
-                outputFile.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
+            Files.move(pendingFile.toPath(), outputFile.toPath())
         }
         check(outputFile.isFile && outputFile.length() > 0L) {
             "HWT dosyası Huawei/Themes klasörüne taşınamadı."
         }
         return outputFile
+    }
+
+    /** Never overwrite an existing theme; the source HWT may live under the same name. */
+    internal fun uniqueOutputFile(folder: File, fileName: String): File {
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val extension = if (dot > 0) fileName.substring(dot) else ".hwt"
+        var candidate = File(folder, "$base$extension")
+        var suffix = 2
+        while (candidate.exists()) {
+            candidate = File(folder, "$base ($suffix)$extension")
+            suffix++
+        }
+        return candidate
     }
 
     fun notifyCreated(context: Context, outputFile: File) {
@@ -82,15 +88,7 @@ object HuaweiThemesStorage {
             arrayOf("application/zip"),
             null,
         )
-        // Huawei Temalar uygulaması da liste yenilemeyi dosya taramasına
-        // bağlar; klasör yayını gönderilmeden yeni HWT görünmeyebilir.
-        runCatching {
-            context.sendBroadcast(
-                Intent("miui.intent.action.MEDIA_SCANNER_SCAN_FOLDER").apply {
-                    putExtra("miui.intent.extra.EXTRA_FILE_PATH", outputFile.parent)
-                },
-            )
-        }
+        // Huawei Temalar uygulaması liste yenilemeyi dosya taramasına bağlar.
         runCatching {
             context.sendBroadcast(
                 Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE).apply {

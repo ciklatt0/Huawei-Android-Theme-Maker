@@ -25,7 +25,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -44,8 +43,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -56,11 +53,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -178,6 +173,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** Each installed app is hardcoded to one theme family; no in-app brand switch. */
+private fun buildBrand(): ThemeBrand =
+    runCatching { ThemeBrand.valueOf(BuildConfig.BUILD_BRAND) }.getOrDefault(ThemeBrand.HUAWEI)
+
+private fun applyBrandDefaults(state: EditorState, brand: ThemeBrand) {
+    state.brand = brand
+    state.title = "Yeni ${brand.shortFormatName} Tema"
+    // MIUI description.xml uses schema version 1.0, EMUI uses the package version.
+    state.version = if (brand == ThemeBrand.HUAWEI) "12.0.0" else "1.0"
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -194,8 +200,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HwtThemeApp() {
     val context = LocalContext.current
+    val brand = remember { buildBrand() }
     var repository by remember { mutableStateOf<ThemeRepository?>(null) }
-    val state = remember { EditorState() }
+    val state = remember { EditorState().apply { applyBrandDefaults(this, brand) } }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var page by remember { mutableStateOf(EditorPage.METADATA) }
@@ -214,7 +221,6 @@ private fun HwtThemeApp() {
     var fontError by remember { mutableStateOf<String?>(null) }
     var pendingThemeExportName by remember { mutableStateOf<String?>(null) }
     var autoSourcePermissionPending by remember { mutableStateOf(false) }
-    var brandDialogVisible by remember { mutableStateOf(true) }
 
     fun navigateTo(nextPage: EditorPage) {
         if (nextPage != EditorPage.METADATA && !state.sourceLoaded) {
@@ -227,7 +233,7 @@ private fun HwtThemeApp() {
         scope.launch { drawerState.close() }
     }
 
-    val wizardPages = if (state.brand == ThemeBrand.XIAOMI) {
+    val wizardPages = if (brand == ThemeBrand.XIAOMI) {
         EditorPage.entries
     } else {
         EditorPage.entries.filterNot { it == EditorPage.XIAOMI_PLUGINS }
@@ -348,7 +354,7 @@ private fun HwtThemeApp() {
     }
 
     fun autoSelectCurrentTheme() {
-        val selectedBrand = state.brand ?: return
+        val selectedBrand = brand
         scope.launch {
             state.loading = true
             val source = withContext(Dispatchers.IO) {
@@ -421,7 +427,6 @@ private fun HwtThemeApp() {
         uri?.let {
             acceptReadUri(it)
             pendingIconSlot?.let { slot ->
-                val brand = state.brand ?: ThemeBrand.HUAWEI
                 state.iconOverrides[iconOverrideKey(slot, brand)] = it
                 // Huawei arşivleri aynı uygulamanın hem paket
                 // (com.x.y.png) hem aktivite
@@ -475,8 +480,8 @@ private fun HwtThemeApp() {
     }
     fun exportToTheme(fileName: String) {
         val activeRepository = repository
-        val selectedBrand = state.brand
-        if (activeRepository == null || selectedBrand == null || !state.sourceLoaded) {
+        val selectedBrand = brand
+        if (activeRepository == null || !state.sourceLoaded) {
             state.exportResult = "Önce telefon markasını ve mevcut tema paketini seçin."
             return
         }
@@ -553,19 +558,15 @@ private fun HwtThemeApp() {
         pendingThemeExportName = null
         val autoSourcePending = autoSourcePermissionPending
         autoSourcePermissionPending = false
-        val selectedBrand = state.brand
-        val canWrite = selectedBrand?.let {
-            when (it) {
-                ThemeBrand.HUAWEI -> HuaweiThemesStorage.canWrite(context)
-                ThemeBrand.XIAOMI -> XiaomiThemesStorage.canWrite(context)
-            }
-        } == true
-        val canRead = selectedBrand?.let {
-            when (it) {
-                ThemeBrand.HUAWEI -> HuaweiThemesStorage.canRead(context)
-                ThemeBrand.XIAOMI -> XiaomiThemesStorage.canRead(context)
-            }
-        } == true
+        val selectedBrand = brand
+        val canWrite = when (selectedBrand) {
+            ThemeBrand.HUAWEI -> HuaweiThemesStorage.canWrite(context)
+            ThemeBrand.XIAOMI -> XiaomiThemesStorage.canWrite(context)
+        }
+        val canRead = when (selectedBrand) {
+            ThemeBrand.HUAWEI -> HuaweiThemesStorage.canRead(context)
+            ThemeBrand.XIAOMI -> XiaomiThemesStorage.canRead(context)
+        }
         if (canWrite && exportName != null) {
             exportToTheme(exportName)
         } else if (canRead && autoSourcePending) {
@@ -575,7 +576,7 @@ private fun HwtThemeApp() {
         }
     }
     fun requestDirectExport(fileName: String) {
-        val selectedBrand = state.brand ?: return
+        val selectedBrand = brand
         val canWrite = when (selectedBrand) {
             ThemeBrand.HUAWEI -> HuaweiThemesStorage.canWrite(context)
             ThemeBrand.XIAOMI -> XiaomiThemesStorage.canWrite(context)
@@ -600,8 +601,8 @@ private fun HwtThemeApp() {
         }
     }
 
-    LaunchedEffect(state.brand) {
-        val selectedBrand = state.brand ?: return@LaunchedEffect
+    LaunchedEffect(brand) {
+        val selectedBrand = brand
         // The working copy is session-scoped. A new app launch discovers the current
         // public theme automatically instead of asking the user to choose a file.
         context.cacheDir.resolve(SOURCE_SESSION_DIRECTORY).deleteRecursively()
@@ -629,55 +630,12 @@ private fun HwtThemeApp() {
         }
     }
 
-    fun selectBrand(selectedBrand: ThemeBrand) {
-        brandDialogVisible = false
-        repository = null
-        page = EditorPage.METADATA
-        state.clearPackageEdits()
-        state.brand = selectedBrand
-        state.sourceLoaded = false
-        state.sourcePackageName = null
-        state.components = emptyList()
-        state.appThemes = emptyList()
-        state.frameworkThemes = emptyList()
-        state.popupTargets = emptyList()
-        state.launcherSlots = emptyList()
-        state.xiaomiPlugins = emptyList()
-        state.systemUiDrawables = emptyList()
-        selectedXiaomiPlugin = null
-        if (state.title == "Yeni Tema" || state.title == "Yeni HWT Tema" || state.title == "Yeni MTZ Tema") {
-            state.title = "Yeni ${selectedBrand.shortFormatName} Tema"
-        }
-        // MIUI's description.xml uses a theme schema version (normally 1.0),
-        // not the Huawei/EMUI package version. Keeping the Huawei default
-        // 12.0.0 here made Xiaomi exports inherit an incompatible version
-        // whenever the user left the field untouched.
-        state.version = when (selectedBrand) {
-            ThemeBrand.HUAWEI -> "12.0.0"
-            ThemeBrand.XIAOMI -> "1.0"
-        }
-    }
-
-    if (brandDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("Telefon markası") },
-            text = { Text("Düzenlenecek tema formatını seçin. Uygulama seçtiğiniz markanın paketini otomatik bulur.") },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { selectBrand(ThemeBrand.HUAWEI) }) { Text("Huawei") }
-                    Button(onClick = { selectBrand(ThemeBrand.XIAOMI) }) { Text("Xiaomi") }
-                }
-            },
-        )
-    }
-
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet {
                 Text(
-                    "Tema Yapıcı · ${state.brand?.displayName ?: ""}",
+                    "Tema Yapıcı · ${brand.displayName}",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
@@ -750,12 +708,12 @@ private fun HwtThemeApp() {
                 when (page) {
                     EditorPage.METADATA -> MetadataPage(
                         state = state,
-                        brand = state.brand,
+                        brand = brand,
                         chooseHome = { pendingPopupImagePath = HOME_WALLPAPER_TOKEN; wallpaperPicker.launch(arrayOf("image/*")) },
                         chooseLock = { pendingPopupImagePath = LOCK_WALLPAPER_TOKEN; wallpaperPicker.launch(arrayOf("image/*")) },
                     )
 
-                    EditorPage.XIAOMI_PLUGINS -> if (state.brand == ThemeBrand.XIAOMI) {
+                    EditorPage.XIAOMI_PLUGINS -> if (brand == ThemeBrand.XIAOMI) {
                         selectedXiaomiPlugin?.let { plugin ->
                             XiaomiPluginEditor(
                                 state = state,
@@ -791,7 +749,7 @@ private fun HwtThemeApp() {
 
                     EditorPage.FONTS -> FontsPage(
                         state = state,
-                        brand = state.brand ?: ThemeBrand.HUAWEI,
+                        brand = brand,
                         message = fontError,
                         chooseRegular = {
                             pendingFont = FontSelection.REGULAR
@@ -871,7 +829,7 @@ private fun HwtThemeApp() {
 
                     EditorPage.CONTROL_CENTER -> ControlCenterPage(
                         state = state,
-                        brand = state.brand ?: ThemeBrand.HUAWEI,
+                        brand = brand,
                         chooseImage = { component, resourcePaths ->
                             pendingControlCenterImage = component to resourcePaths
                             controlCenterImagePicker.launch(arrayOf("image/*"))
@@ -885,7 +843,7 @@ private fun HwtThemeApp() {
 
                     EditorPage.ICONS -> IconsPage(
                         state = state,
-                        brand = state.brand ?: ThemeBrand.HUAWEI,
+                        brand = brand,
                         chooseIcon = { slot ->
                             pendingIconSlot = slot
                             iconPicker.launch(arrayOf("image/*"))
@@ -904,11 +862,11 @@ private fun HwtThemeApp() {
 
                     EditorPage.EXPORT -> ExportPage(
                         state = state,
-                        brand = state.brand ?: ThemeBrand.HUAWEI,
+                        brand = brand,
                         startExport = {
                             val invalid = invalidColorEntries(state)
                             if (state.sourceLoaded && invalid.isEmpty()) {
-                                requestDirectExport(themeFileName(state.title, state.brand ?: ThemeBrand.HUAWEI))
+                                requestDirectExport(themeFileName(state.title, brand))
                             } else if (!state.sourceLoaded) {
                                 state.exportResult = "Önce kaynak tema paketinin yüklenmesini bekleyin."
                             } else {
@@ -917,7 +875,7 @@ private fun HwtThemeApp() {
                         },
                         openThemesApp = {
                             val launch = context.packageManager.getLaunchIntentForPackage(
-                                when (state.brand) {
+                                when (brand) {
                                     ThemeBrand.XIAOMI -> "com.android.thememanager"
                                     else -> "com.huawei.android.thememanager"
                                 },

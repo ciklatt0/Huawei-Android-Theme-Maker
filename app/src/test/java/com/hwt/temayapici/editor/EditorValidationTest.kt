@@ -15,6 +15,14 @@ class EditorValidationTest {
     }
 
     @Test
+    fun clearingEditsAlsoClearsStaleFailure() {
+        val state = EditorState()
+        state.failure = "eski hata"
+        state.clearPackageEdits()
+        assertTrue(state.failure == null)
+    }
+
+    @Test
     fun invalidHexIsReported() {
         val state = EditorState()
         state.appColorOverrides["com.a\u0000theme.xml\u0003c"] = "red"

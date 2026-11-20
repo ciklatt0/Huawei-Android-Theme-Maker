@@ -25,16 +25,23 @@ Xiaomi seçildiğinde MTZ içindeki `plugin_config.xml`, `clock_2x4` ve `lockscr
 
 ## Derleme
 
-Android Studio ile projeyi açıp `app` debug varyantını derleyin. Derleme çıktısı `app/build/outputs/apk/debug/app-debug.apk` konumuna yazılır.
+Android Studio ile projeyi açıp istediğiniz marka varyantını derleyin. İki ayrı uygulama çıkar:
+
+| Varyant | Paket adı | Çıktı |
+|---|---|---|
+| `huaweiDebug` | `com.hwt.temayapici.rebuilt` | `app/build/outputs/apk/huawei/debug/app-huawei-debug.apk` |
+| `xiaomiDebug` | `com.hwt.temayapici.xiaomi` | `app/build/outputs/apk/xiaomi/debug/app-xiaomi-debug.apk` |
+
+Her varyant kendi markasına sabittir; uygulama içinde marka seçme dialogu yoktur.
 
 Gradle wrapper (`gradlew`) repoya eklidir. JDK 21 + Android SDK 36 gerekir:
 
 ```
-./gradlew.bat :app:compileDebugKotlin
-./gradlew.bat :app:testDebugUnitTest
+./gradlew.bat :app:assembleHuaweiDebug :app:assembleXiaomiDebug
+./gradlew.bat :app:testHuaweiDebugUnitTest :app:testXiaomiDebugUnitTest
 ```
 
-> Not: Proje yolu Türkçe karakter içeriyorsa (`Yeni klasör` gibi) AGP 9 unit-test worker classpath bug'ı yüzünden `:app:testDebugUnitTest` `ClassNotFoundException` verir. Derleme başarılı olur, testler koşmaz. Çözüm: projeyi ASCII bir yola kopyalayıp testleri orada koşun (`C:\tmp\HwtAscii` gibi). Kalıcı çözüm için projeyi ASCII bir klasöre taşımayı planlayın.
+> Not: Proje yolu Türkçe karakter içeriyorsa (`Yeni klasör` gibi) AGP 9 unit-test worker classpath bug'ı yüzünden flavour test görevleri `ClassNotFoundException` verir. Derleme başarılı olur, testler koşmaz. Çözüm: projeyi ASCII bir yola kopyalayıp testleri orada koşun (`C:\tmp\HwtAscii` gibi). Kalıcı çözüm için projeyi ASCII bir klasöre taşımayı planlayın.
 
 ## Mimari
 

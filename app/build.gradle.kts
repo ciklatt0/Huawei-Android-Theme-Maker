@@ -8,15 +8,30 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // Orijinal APK telefonda duruyorsa aynı paket adı imza farkı yüzünden
-        // "uygulama yüklenmedi" hatası verir. Ayrı kimlik yan yana kurulmasını sağlar.
-        applicationId = "com.hwt.temayapici.rebuilt"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    flavorDimensions += "brand"
+    productFlavors {
+        create("huawei") {
+            dimension = "brand"
+            // Orijinal APK telefonda duruyorsa aynı paket adı imza farkı yüzünden
+            // "uygulama yüklenmedi" hatası verir. Bu kimlik yan yana kurulmasını sağlar.
+            applicationId = "com.hwt.temayapici.rebuilt"
+            manifestPlaceholders["appLabel"] = "HWT Tema Yapıcı (Yeni)"
+            buildConfigField("String", "BUILD_BRAND", "\"HUAWEI\"")
+        }
+        create("xiaomi") {
+            dimension = "brand"
+            applicationId = "com.hwt.temayapici.xiaomi"
+            manifestPlaceholders["appLabel"] = "MTZ Tema Yapıcı"
+            buildConfigField("String", "BUILD_BRAND", "\"XIAOMI\"")
+        }
     }
 
     buildFeatures {

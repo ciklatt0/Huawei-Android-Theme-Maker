@@ -34,6 +34,15 @@ class ControlCenterResolutionTest {
     }
 
     @Test
+    fun brightnessThumbFromHuaweiIsEditable() {
+        val targets = resolvedVolumeThumbTargets(
+            emptyList(),
+            listOf("res/drawable-xxhdpi/hwseekbar_slider_selector_thumb_emui.png"),
+        )
+        assertTrue(targets.any { it.path.contains("hwseekbar_slider_selector_thumb_emui") })
+    }
+
+    @Test
     fun volumePopupTargetsAreFilteredByResourceName() {
         val targets = resolvedVolumePopupTargets(
             listOf(

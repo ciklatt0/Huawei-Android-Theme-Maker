@@ -259,7 +259,8 @@ private val MEDIA_IMAGE_PATTERN = Regex(
         "(bg|background|card|panel).*(media|music|album|control_center)",
 )
 private val VOLUME_THUMB_PATTERN = Regex(
-    "(?i)(ic_seekbar_thumb|scrubber_control_(normal|pressed|disabled)_emui|volume.*(thumb|knob|dot))",
+    "(?i)(ic_seekbar_thumb|hwseekbar_slider_selector_thumb_emui|" +
+        "scrubber_control_(normal|pressed|disabled)_emui|volume.*(thumb|knob|dot))",
 )
 private val VOLUME_POPUP_PATTERN = Regex("(?i)volume|sound|audio|ringer|vibrate")
 private const val FRAMEWORK_HWEXT_COMPONENT = "framework-res-hwext"
