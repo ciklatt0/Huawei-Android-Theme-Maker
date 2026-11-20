@@ -66,6 +66,16 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         try {
             val canvas = Canvas(output)
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            if (style == IconFrameStyle.NONE) {
+                canvas.drawRect(
+                    0f,
+                    0f,
+                    ICON_SIZE.toFloat(),
+                    ICON_SIZE.toFloat(),
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE },
+                )
+                return encode(output, "icon_mask.png")
+            }
             if (style == IconFrameStyle.CUSTOM) {
                 requireNotNull(customImage) { "Özel ikon çerçevesi için şeffaf PNG seçin." }
                 val source = decode(customImage)
@@ -106,6 +116,9 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         try {
             val canvas = Canvas(output)
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            if (style == IconFrameStyle.NONE) {
+                return encode(output, "icon_background_01.png")
+            }
             if (style == IconFrameStyle.CUSTOM) {
                 requireNotNull(customImage) { "Özel ikon çerçevesi için şeffaf PNG seçin." }
                 val source = decode(customImage)
@@ -154,7 +167,7 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         try {
             val canvas = Canvas(output)
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-            if (drawOutline && style != IconFrameStyle.CUSTOM) {
+            if (drawOutline && style != IconFrameStyle.CUSTOM && style != IconFrameStyle.NONE) {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     this.color = Color.parseColor(color)
                     this.style = Paint.Style.STROKE
@@ -180,6 +193,7 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         customImage: Uri?,
         drawOutline: Boolean,
     ): ByteArray {
+        if (style == IconFrameStyle.NONE) return iconPng(source)
         if (style == IconFrameStyle.CUSTOM) {
             if (customImage == null) return iconPng(source)
             val mask = iconMaskPng(style, customImage)
@@ -249,6 +263,7 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
                     Path.Direction.CW,
                 )
                 IconFrameStyle.CUSTOM -> return null
+                IconFrameStyle.NONE -> return null
             }
         }
     }
@@ -302,6 +317,7 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
                 paint,
             )
             IconFrameStyle.CUSTOM -> Unit
+            IconFrameStyle.NONE -> Unit
         }
     }
 

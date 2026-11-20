@@ -143,7 +143,10 @@ fun invalidColorEntries(state: EditorState, maxShown: Int = 5): List<String> = b
     state.popupDecorations.forEach { (key, decoration) ->
         if (!isValidHexColor(decoration.backgroundColor)) add("Kutucuk [$key] = \"${decoration.backgroundColor}\"")
     }
-    if (state.iconFrameOutline && state.iconFrameStyle != null && !isValidHexColor(state.iconFrameColor)) {
+    val checksFrameColor = state.iconFrameOutline &&
+        state.iconFrameStyle != null &&
+        state.iconFrameStyle != IconFrameStyle.NONE
+    if (checksFrameColor && !isValidHexColor(state.iconFrameColor)) {
         add("İkon çerçeve rengi = \"${state.iconFrameColor}\"")
     }
 }.take(maxShown)

@@ -48,6 +48,7 @@ data class LauncherIconSlot(
 
 /** Huawei's launcher applies these masks to every icon in the nested icons archive. */
 enum class IconFrameStyle(val title: String) {
+    NONE("Yok"),
     SQUARE("Kare"),
     ROUNDED("Yuvarlatılmış"),
     CIRCLE("Daire"),
@@ -69,7 +70,7 @@ data class ExportRequest(
     val popupDecorations: Map<String, PopupDecoration>,
     val popupCornerImages: Map<PopupCorner, Uri>,
     val iconOverrides: Map<String, Uri>,
-    /** Optional Huawei-wide mask/border edit; null keeps the source mask. */
+    /** null keeps the source mask; NONE neutralizes it; other values apply a shape. */
     val iconFrameStyle: IconFrameStyle? = null,
     val iconFrameImage: Uri? = null,
     val iconFrameColor: String = "#00000000",

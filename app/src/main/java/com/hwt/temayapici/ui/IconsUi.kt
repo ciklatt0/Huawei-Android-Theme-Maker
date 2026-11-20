@@ -60,6 +60,7 @@ import com.hwt.temayapici.ui.common.HexColorField
 
 private fun frameClipShape(style: IconFrameStyle?): Shape = when (style) {
     null -> RoundedCornerShape(12.dp)
+    IconFrameStyle.NONE -> RoundedCornerShape(0.dp)
     IconFrameStyle.SQUARE -> RoundedCornerShape(0.dp)
     IconFrameStyle.ROUNDED -> RoundedCornerShape(12.dp)
     IconFrameStyle.CIRCLE -> CircleShape
@@ -168,10 +169,15 @@ fun IconFrameEditor(
         ) {
             Text("İkon şekli", fontWeight = FontWeight.SemiBold)
             Text(
-                if (brand == ThemeBrand.HUAWEI) {
-                    "Şekil; maskayı ve arka planı değiştirir. Çerçeve kapalıyken ikonun üzerine çizgi eklenmez."
-                } else {
-                    "Şekil, seçtiğin ikonların PNG dosyasına işlenir. Çerçeve kapalıyken kontur çizilmez."
+                when {
+                    style == IconFrameStyle.NONE ->
+                        "\"Yok\" seçili: dışa aktarılan temada maske, arka plan ve çerçeve katmanları nötrlenir."
+
+                    brand == ThemeBrand.HUAWEI ->
+                        "Şekil; maskayı ve arka planı değiştirir. Çerçeve kapalıyken ikonun üzerine çizgi eklenmez."
+
+                    else ->
+                        "Şekil, seçtiğin ikonların PNG dosyasına işlenir. Çerçeve kapalıyken kontur çizilmez."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -189,9 +195,15 @@ fun IconFrameEditor(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(previewShape)
-                        .background(previewColor.copy(alpha = 0.85f))
+                        .background(
+                            if (style == IconFrameStyle.NONE) {
+                                Color.Transparent
+                            } else {
+                                previewColor.copy(alpha = 0.85f)
+                            },
+                        )
                         .then(
-                            if (drawOutline && style != null) {
+                            if (drawOutline && style != null && style != IconFrameStyle.NONE) {
                                 Modifier.border(2.dp, previewColor, previewShape)
                             } else {
                                 Modifier
@@ -201,7 +213,7 @@ fun IconFrameEditor(
                 ) {
                     Text(
                         "Aa",
-                        color = Color.White,
+                        color = if (style == IconFrameStyle.NONE) previewColor else Color.White,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -217,6 +229,7 @@ fun IconFrameEditor(
             }
             listOf(
                 null to "Kaynak",
+                IconFrameStyle.NONE to IconFrameStyle.NONE.title,
                 IconFrameStyle.SQUARE to IconFrameStyle.SQUARE.title,
                 IconFrameStyle.ROUNDED to IconFrameStyle.ROUNDED.title,
                 IconFrameStyle.CIRCLE to IconFrameStyle.CIRCLE.title,
@@ -244,36 +257,40 @@ fun IconFrameEditor(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = chooseCustomImage) {
-                    Text(if (customImage == null) "Özel şeffaf PNG" else "Özel PNG değiştir")
+                if (style != IconFrameStyle.NONE) {
+                    OutlinedButton(onClick = chooseCustomImage) {
+                        Text(if (customImage == null) "Özel şeffaf PNG" else "Özel PNG değiştir")
+                    }
                 }
                 if (style != null) {
                     TextButton(onClick = { onStyleChange(null) }) { Text("Kaldır") }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Çerçeve çiz", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Kapalıyken sadece şekil değişir, ikona çizgi binmez.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (style != IconFrameStyle.NONE) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Çerçeve çiz", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Kapalıyken sadece şekil değişir, ikona çizgi binmez.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = drawOutline, onCheckedChange = onOutlineChange)
+                }
+                if (style != null && drawOutline) {
+                    HexColorField(
+                        value = frameColor,
+                        onValueChange = onColorChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Çerçeve rengi") },
+                        supportingText = { Text("İnce bir kontur çizilir. Şeffaf renk çizgiyi gizler.") },
                     )
                 }
-                Switch(checked = drawOutline, onCheckedChange = onOutlineChange)
-            }
-            if (style != null && drawOutline) {
-                HexColorField(
-                    value = frameColor,
-                    onValueChange = onColorChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Çerçeve rengi") },
-                    supportingText = { Text("İnce bir kontur çizilir. Şeffaf renk çizgiyi gizler.") },
-                )
             }
         }
     }
@@ -385,9 +402,15 @@ fun PhonePreviewIcon(
             modifier = Modifier
                 .size(42.dp)
                 .clip(previewShape)
-                .background(Color.White.copy(alpha = 0.90f))
+                .background(
+                    if (frameStyle == IconFrameStyle.NONE) {
+                        Color.Transparent
+                    } else {
+                        Color.White.copy(alpha = 0.90f)
+                    },
+                )
                 .then(
-                    if (drawOutline && outlineColor != null) {
+                    if (drawOutline && frameStyle != IconFrameStyle.NONE && outlineColor != null) {
                         Modifier.border(2.dp, outlineColor, previewShape)
                     } else {
                         Modifier

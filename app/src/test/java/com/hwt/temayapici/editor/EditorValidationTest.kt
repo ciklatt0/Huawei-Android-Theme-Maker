@@ -37,6 +37,15 @@ class EditorValidationTest {
     }
 
     @Test
+    fun invalidFrameColorIgnoredWhenFrameIsNone() {
+        val state = EditorState()
+        state.iconFrameStyle = IconFrameStyle.NONE
+        state.iconFrameOutline = true
+        state.iconFrameColor = "#ZZZ"
+        assertTrue(invalidColorEntries(state).isEmpty())
+    }
+
+    @Test
     fun popupGroupInvalidReported() {
         val state = EditorState()
         state.popupColorOverrides[PopupColorGroup.SURFACE] = "#123"
