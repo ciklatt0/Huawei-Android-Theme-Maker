@@ -391,7 +391,9 @@ private fun HwtThemeApp() {
         uri?.let {
             acceptReadUri(it)
             pendingAppBackground?.let { selection ->
-                state.appBackgroundOverrides[appBackgroundKey(selection.component, selection.resourcePath)] = it
+                selection.resourcePaths.forEach { resourcePath ->
+                    state.appBackgroundOverrides[appBackgroundKey(selection.component, resourcePath)] = it
+                }
             }
             pendingAppBackground = null
         }
@@ -827,6 +829,16 @@ private fun HwtThemeApp() {
                             chooseBackground = { app, resourcePath ->
                                 pendingAppBackground = AppBackgroundSelection(app.component.hwtEntryName, resourcePath)
                                 appBackgroundPicker.launch(arrayOf("image/*"))
+                            },
+                            chooseAllBackgrounds = { app ->
+                                if (app.backgroundResources.isNotEmpty()) {
+                                    pendingAppBackground = AppBackgroundSelection(
+                                        component = app.component.hwtEntryName,
+                                        resourcePath = app.backgroundResources.first(),
+                                        resourcePaths = app.backgroundResources,
+                                    )
+                                    appBackgroundPicker.launch(arrayOf("image/*"))
+                                }
                             },
                         )
                     }

@@ -91,6 +91,8 @@ data class LoadedTemplate(
 data class AppBackgroundSelection(
     val component: String,
     val resourcePath: String,
+    /** One picked photo can be written to every background resource of an app. */
+    val resourcePaths: List<String> = listOf(resourcePath),
 )
 
 data class PopupElementCornerSelection(

@@ -70,6 +70,11 @@ fun isOpenTypeFont(context: Context, uri: Uri): Boolean = runCatching {
         tag == "OTTO" || tag == "true" || tag == "typ1"
 }.getOrDefault(false)
 
+/** App icon used by the visual app-background picker cards. */
+fun applicationIconBitmap(context: Context, packageName: String): Bitmap? = runCatching {
+    drawableToBitmap(context.packageManager.getApplicationIcon(packageName), 96)
+}.getOrNull()
+
 fun launcherIconBitmap(context: Context, slot: LauncherIconSlot): Bitmap? = runCatching {
     val packageManager = context.packageManager
     val drawable = runCatching {
