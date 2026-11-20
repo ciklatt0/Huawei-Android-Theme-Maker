@@ -39,6 +39,15 @@ class HwtExporter(
                 changedComponents.forEach { component ->
                     replacements[component.hwtEntryName] = rewriteComponent(component, request)
                 }
+                // MIUI'de olduğu gibi EMUI de `icons` arşivini kaynak HWT'deki
+                // konumunda bekler. Değiştirilmiş arşivi en sona eklemek ZIP'ı
+                // geçerli kılsa bile launcher eski girdiyi okumaya devam eder.
+                val iconReplacement = if (request.iconOverrides.isNotEmpty() || request.iconFrameStyle != null) {
+                    createIconsArchive(request)
+                } else {
+                    null
+                }
+                var wroteIcons = false
                 var completed = 0
                 var hasHuaweiLauncher = false
                 var hasFrameworkRes = false
@@ -56,12 +65,15 @@ class HwtExporter(
                             if (outputName == FRAMEWORK_RES_ENTRY) hasFrameworkRes = true
                             if (outputName == FRAMEWORK_HWEXT_ENTRY) hasFrameworkHwext = true
                             val replacement = replacements.remove(outputName)
+                            val isIcons = outputName.equals("icons", ignoreCase = true)
                             val shouldSkip = outputName == "description.xml" ||
-                                (outputName == "icons" && (!repository.isDeviceSource ||
-                                    request.iconOverrides.isNotEmpty() || request.iconFrameStyle != null)) ||
                                 (request.homeWallpaper != null && name.startsWith("wallpaper/home_wallpaper_0.")) ||
                                 (request.lockWallpaper != null && name.startsWith("wallpaper/unlock_wallpaper_0."))
-                            if (!shouldSkip) {
+                            if (isIcons && iconReplacement != null) {
+                                baseArchive.readBytes()
+                                writeBytes(hwt, outputName, iconReplacement)
+                                wroteIcons = true
+                            } else if (!shouldSkip) {
                                 writeBytes(hwt, outputName, replacement ?: baseArchive.readBytes())
                                 if (replacement != null) {
                                     completed++
@@ -87,8 +99,8 @@ class HwtExporter(
                     completed++
                     onProgress(completed, changedComponents.size)
                 }
-                if (request.iconOverrides.isNotEmpty() || request.iconFrameStyle != null) {
-                    writeBytes(hwt, "icons", createIconsArchive(request))
+                if (iconReplacement != null && !wroteIcons) {
+                    writeBytes(hwt, "icons", iconReplacement)
                 }
                 writeFonts(hwt, request)
                 request.homeWallpaper?.let { wallpaper ->
