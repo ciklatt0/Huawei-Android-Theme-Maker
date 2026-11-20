@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.hwt.temayapici.R
 import com.hwt.temayapici.editor.ControlCenterColorSpec
 import com.hwt.temayapici.editor.ControlCenterHitTarget
+import com.hwt.temayapici.editor.ControlCenterImageTarget
 import com.hwt.temayapici.editor.EditorState
 import com.hwt.temayapici.editor.XIAOMI_TILES
 import com.hwt.temayapici.editor.controlCenterColor
@@ -52,7 +53,11 @@ import com.hwt.temayapici.editor.controlCenterColorSpecs
 import com.hwt.temayapici.editor.controlCenterHitTargets
 import com.hwt.temayapici.editor.controlCenterTargets
 import com.hwt.temayapici.editor.matchTileDrawables
+import com.hwt.temayapici.editor.resolvedMediaImageTargets
+import com.hwt.temayapici.editor.resolvedVolumePopupTargets
+import com.hwt.temayapici.editor.resolvedVolumeThumbTargets
 import com.hwt.temayapici.editor.setControlCenterColor
+import com.hwt.temayapici.editor.volumeColorSpecs
 import com.hwt.temayapici.model.AppThemeInfo
 import com.hwt.temayapici.model.ThemeBrand
 import com.hwt.temayapici.ui.common.HexColorField
@@ -63,7 +68,7 @@ import com.hwt.temayapici.util.appBackgroundKey
 fun ControlCenterPage(
     state: EditorState,
     brand: ThemeBrand,
-    chooseImage: (List<String>) -> Unit,
+    chooseImage: (String, List<String>) -> Unit,
     decodeDrawable: (String, String) -> Bitmap? = { _, _ -> null },
 ) {
     // EMUI keeps control-centre colors in both SystemUI and framework archives.
@@ -94,6 +99,9 @@ fun ControlCenterPage(
     ) {
         item {
             Text("Kontrol paneli", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        if (brand == ThemeBrand.HUAWEI) {
+            item { VolumePopupEditor(state = state, themes = controlThemes, chooseImage = chooseImage) }
         }
         item {
             ControlCenterReferenceImage(
@@ -157,7 +165,7 @@ fun ControlCenterInspector(
     state: EditorState,
     themes: List<AppThemeInfo>,
     target: ControlCenterHitTarget,
-    chooseImage: (List<String>) -> Unit,
+    chooseImage: (String, List<String>) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(
@@ -176,22 +184,114 @@ fun ControlCenterInspector(
                         label = { Text(spec.title) },
                     )
                 }
-                if (target.imageResourcePaths.isNotEmpty()) {
-                    val hasCustomImage = target.imageResourcePaths.any { path ->
-                        state.appBackgroundOverrides.containsKey(appBackgroundKey(SYSTEM_UI_COMPONENT, path))
+                val imageTargets = when {
+                    target.title in setOf("Medya", "Müzik tanıma", "Önceki parça", "Oynat", "Sonraki parça") ->
+                        resolvedMediaImageTargets(themes, state.systemUiDrawables)
+
+                    target.title == "Parlaklık" -> resolvedVolumeThumbTargets(themes, state.systemUiDrawables)
+
+                    else -> target.imageResourcePaths.map { path ->
+                        ControlCenterImageTarget(SYSTEM_UI_COMPONENT, path)
                     }
-                    OutlinedButton(onClick = { chooseImage(target.imageResourcePaths) }) {
-                        Text(if (hasCustomImage) "Görseli değiştir" else "Görsel seç")
+                }
+                if (imageTargets.isNotEmpty()) {
+                    imageTargets.forEach { imageTarget ->
+                        ControlCenterImageTargetRow(state, imageTarget, chooseImage)
                     }
-                    if (hasCustomImage) {
-                        OutlinedButton(onClick = {
-                            target.imageResourcePaths.forEach { path ->
-                                state.appBackgroundOverrides.remove(appBackgroundKey(SYSTEM_UI_COMPONENT, path))
-                            }
-                        }) {
-                            Text("Görseli kaldır")
-                        }
-                    }
+                } else if (target.imageResourcePaths.isNotEmpty()) {
+                    Text(
+                        "Bu temada bu alanın görsel dosyası yok. Arka planı üstteki renk ayarından değiştirebilirsin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Dedicated volume panel: slider colours, thumb image and volume dialog drawables. */
+@Composable
+fun VolumePopupEditor(
+    state: EditorState,
+    themes: List<AppThemeInfo>,
+    chooseImage: (String, List<String>) -> Unit,
+) {
+    val colorSpecs = volumeColorSpecs(themes)
+    val thumbTargets = resolvedVolumeThumbTargets(themes, state.systemUiDrawables)
+    val popupTargets = resolvedVolumePopupTargets(state.popupTargets)
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Ses açma / kapama pop-up'ı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Ses çubuğunun noktası ve ses pop-up'ı bu temaya ait gerçek kaynaklardan değiştirilir.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            colorSpecs.forEach { spec ->
+                HexColorField(
+                    value = controlCenterColor(state, themes, spec),
+                    onValueChange = { value -> setControlCenterColor(state, themes, spec, value) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(spec.title) },
+                )
+            }
+            Text("Ses çubuğu noktası", fontWeight = FontWeight.SemiBold)
+            thumbTargets.forEach { target ->
+                ControlCenterImageTargetRow(state, target, chooseImage)
+            }
+            Text("Ses pop-up görseli", fontWeight = FontWeight.SemiBold)
+            if (popupTargets.isEmpty()) {
+                Text(
+                    "Bu temada ses pop-up görseli bulunamadı. Renk ayarları yine uygulanır.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                popupTargets.forEach { target ->
+                    ControlCenterImageTargetRow(state, target, chooseImage)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlCenterImageTargetRow(
+    state: EditorState,
+    target: ControlCenterImageTarget,
+    chooseImage: (String, List<String>) -> Unit,
+) {
+    val key = appBackgroundKey(target.component, target.path)
+    val replaced = state.appBackgroundOverrides.containsKey(key)
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    target.path.substringAfterLast('/'),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    if (replaced) "Yeni görsel seçildi · ${target.component}" else target.component,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = { chooseImage(target.component, listOf(target.path)) }) {
+                Text(if (replaced) "Değiştir" else "Görsel seç")
+            }
+            if (replaced) {
+                Spacer(Modifier.width(6.dp))
+                TextButton(onClick = { state.appBackgroundOverrides.remove(key) }) {
+                    Text("Kaldır")
                 }
             }
         }
@@ -203,7 +303,7 @@ fun ControlCenterInspector(
 fun XiaomiTilesPage(
     state: EditorState,
     themes: List<AppThemeInfo>,
-    chooseImage: (List<String>) -> Unit,
+    chooseImage: (String, List<String>) -> Unit,
     decodeDrawable: (String, String) -> Bitmap?,
 ) {
     val specs = controlCenterColorSpecs(ThemeBrand.XIAOMI)
@@ -350,7 +450,7 @@ private fun XiaomiTileInspector(
     title: String,
     drawables: List<String>,
     colorSpecs: List<ControlCenterColorSpec>,
-    chooseImage: (List<String>) -> Unit,
+    chooseImage: (String, List<String>) -> Unit,
     decodeDrawable: (String, String) -> Bitmap?,
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -393,7 +493,7 @@ private fun XiaomiTileInspector(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            OutlinedButton(onClick = { chooseImage(listOf(path)) }) {
+                            OutlinedButton(onClick = { chooseImage(SYSTEM_UI_COMPONENT, listOf(path)) }) {
                                 Text(if (replaced) "Değiştir" else "Dosya ekle")
                             }
                             if (replaced) {

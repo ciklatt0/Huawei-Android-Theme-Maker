@@ -426,6 +426,8 @@ class HwtExporter(
     private fun missingImageSize(path: String): Pair<Int, Int> = when {
         path.endsWith("media_center_card_bg.png", ignoreCase = true) -> 602 to 602
         path.endsWith("control_center_card_bg_cover.png", ignoreCase = true) -> 602 to 602
+        path.endsWith("ic_seekbar_thumb.png", ignoreCase = true) ||
+            path.contains("scrubber_control", ignoreCase = true) -> 84 to 84
         else -> 512 to 512
     }
 

@@ -147,6 +147,25 @@ class TemplateRepository private constructor(
         .sortedBy { it.component.hwtEntryName.lowercase() }
         .toList()
 
+    override fun scanDrawableBitmaps(component: TemplateComponent): List<String> =
+        openComponent(component).use { input ->
+            ZipInputStream(input).use { archive ->
+                buildList {
+                    var entry = archive.nextEntry
+                    while (entry != null && size < 2000) {
+                        if (!entry.isDirectory &&
+                            PopupClassifier.isThemeDrawableBitmap(entry.name) &&
+                            !PopupClassifier.isPopupBitmap(entry.name)
+                        ) {
+                            add(entry.name)
+                        }
+                        archive.closeEntry()
+                        entry = archive.nextEntry
+                    }
+                }.distinct().sorted()
+            }
+        }
+
     override fun scanPopupImageTargets(components: List<TemplateComponent>): List<PopupImageTarget> = buildList {
         components.forEach { component ->
             openComponent(component).use { input ->

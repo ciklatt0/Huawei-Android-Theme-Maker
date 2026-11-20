@@ -1,8 +1,10 @@
 package com.hwt.temayapici.editor
 
 import com.hwt.temayapici.model.AppThemeInfo
+import com.hwt.temayapici.model.PopupImageTarget
 import com.hwt.temayapici.model.ThemeColor
 import com.hwt.temayapici.model.ThemeBrand
+import com.hwt.temayapici.util.SYSTEM_UI_COMPONENT
 
 data class ControlCenterColorSpec(
     val title: String,
@@ -248,3 +250,79 @@ fun resetControlCenterColor(
         state.appColorOverrides.remove(com.hwt.temayapici.util.colorOverrideKey(theme.component.hwtEntryName, color.xmlPath, color.name))
     }
 }
+
+/** A drawable that can be replaced in a specific component archive. */
+data class ControlCenterImageTarget(val component: String, val path: String)
+
+private val MEDIA_IMAGE_PATTERN = Regex(
+    "(?i)(media_center|media|music|album|artwork|cover|control_center).*(bg|background|card|panel)|" +
+        "(bg|background|card|panel).*(media|music|album|control_center)",
+)
+private val VOLUME_THUMB_PATTERN = Regex(
+    "(?i)(ic_seekbar_thumb|scrubber_control_(normal|pressed|disabled)_emui|volume.*(thumb|knob|dot))",
+)
+private val VOLUME_POPUP_PATTERN = Regex("(?i)volume|sound|audio|ringer|vibrate")
+private const val FRAMEWORK_HWEXT_COMPONENT = "framework-res-hwext"
+
+/**
+ * Music-card images differ per HWT. Resolve them from the loaded template instead of
+ * always writing to one hard-coded SystemUI path that most themes do not contain.
+ */
+fun resolvedMediaImageTargets(
+    themes: List<AppThemeInfo>,
+    systemUiDrawables: List<String>,
+): List<ControlCenterImageTarget> = buildList {
+    themes.forEach { theme ->
+        theme.backgroundResources.forEach { path ->
+            if (MEDIA_IMAGE_PATTERN.containsMatchIn(path)) {
+                add(ControlCenterImageTarget(theme.component.hwtEntryName, path))
+            }
+        }
+    }
+    systemUiDrawables.forEach { path ->
+        if (MEDIA_IMAGE_PATTERN.containsMatchIn(path)) {
+            add(ControlCenterImageTarget(SYSTEM_UI_COMPONENT, path))
+        }
+    }
+}.dedupeImageTargets()
+
+/** The volume slider thumb is a small drawable, not a background resource. */
+fun resolvedVolumeThumbTargets(
+    themes: List<AppThemeInfo>,
+    systemUiDrawables: List<String>,
+): List<ControlCenterImageTarget> = buildList {
+    systemUiDrawables.forEach { path ->
+        if (VOLUME_THUMB_PATTERN.containsMatchIn(path)) {
+            add(ControlCenterImageTarget(SYSTEM_UI_COMPONENT, path))
+        }
+    }
+    themes.forEach { theme ->
+        theme.backgroundResources.forEach { path ->
+            if (VOLUME_THUMB_PATTERN.containsMatchIn(path)) {
+                add(ControlCenterImageTarget(theme.component.hwtEntryName, path))
+            }
+        }
+    }
+}.ifEmpty {
+    // Known EMUI paths. The exporter creates them when the source theme omits them.
+    listOf(
+        ControlCenterImageTarget(SYSTEM_UI_COMPONENT, "res/drawable-xxhdpi/ic_seekbar_thumb.png"),
+        ControlCenterImageTarget(FRAMEWORK_HWEXT_COMPONENT, "res/drawable-xxhdpi/scrubber_control_normal_emui.png"),
+    )
+}.dedupeImageTargets()
+
+fun resolvedVolumePopupTargets(popupTargets: List<PopupImageTarget>): List<ControlCenterImageTarget> = buildList {
+    popupTargets.forEach { target ->
+        if (VOLUME_POPUP_PATTERN.containsMatchIn(target.resourcePath)) {
+            add(ControlCenterImageTarget(target.componentEntryName, target.resourcePath))
+        }
+    }
+}.dedupeImageTargets()
+
+fun volumeColorSpecs(themes: List<AppThemeInfo>): List<ControlCenterColorSpec> =
+    listOf(CONTROL_CENTER_COLORS[1], CONTROL_CENTER_COLORS[2])
+        .filter { spec -> controlCenterTargets(themes, spec).isNotEmpty() }
+
+private fun List<ControlCenterImageTarget>.dedupeImageTargets(): List<ControlCenterImageTarget> =
+    sortedWith(compareBy({ it.component }, { it.path }))
+        .distinctBy { "${it.component}\u0001${it.path.substringBeforeLast('.')}" }

@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -123,6 +124,11 @@ fun AppColorEditor(
             colorOverrideKey(app.component.hwtEntryName, color.xmlPath, color.name),
         )
     }
+    val appliedTextColor = app.colors.firstOrNull()?.let { color ->
+        state.appColorOverrides[colorOverrideKey(app.component.hwtEntryName, color.xmlPath, color.name)] ?: color.value
+    } ?: "#FFFFFF"
+    val previewTextColor = runCatching { Color(android.graphics.Color.parseColor(appliedTextColor)) }
+        .getOrDefault(Color.White)
 
     fun applyColor(color: String) {
         if (!isValidHexColor(color)) return
@@ -156,6 +162,14 @@ fun AppColorEditor(
     Spacer(Modifier.height(10.dp))
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "phone-preview") {
+            PackagePhonePreview(
+                title = appTitle(app),
+                icon = appIcon,
+                photoUri = photoUri,
+                textColor = previewTextColor,
+            )
+        }
         if (app.backgroundResources.isNotEmpty()) {
             item(key = "photo") {
                 Card(Modifier.fillMaxWidth()) {
@@ -356,6 +370,64 @@ private fun BackgroundPhoto(uri: Uri?) {
             )
         } else {
             Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PackagePhonePreview(
+    title: String,
+    icon: android.graphics.Bitmap?,
+    photoUri: Uri?,
+    textColor: Color,
+) {
+    val context = LocalContext.current
+    val wallpaper = remember(photoUri) { photoUri?.let { selectedWallpaperBitmap(context, it, 360) } }
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Örnek telefon", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Seçtiğin fotoğraf ve renk burada anında görünür.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF15171C)),
+            ) {
+                if (wallpaper != null) {
+                    Image(
+                        bitmap = wallpaper.asImageBitmap(),
+                        contentDescription = "Paket arka planı önizlemesi",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.18f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.Bottom,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    AppIcon(bitmap = icon, size = 44.dp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        title,
+                        color = textColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

@@ -203,7 +203,7 @@ private fun HwtThemeApp() {
     var selectedAppPopupDrawable by remember { mutableStateOf<PopupImageTarget?>(null) }
     var selectedXiaomiPlugin by remember { mutableStateOf<XiaomiPluginTarget?>(null) }
     var pendingAppBackground by remember { mutableStateOf<AppBackgroundSelection?>(null) }
-    var pendingControlCenterImagePaths by remember { mutableStateOf<List<String>?>(null) }
+    var pendingControlCenterImage by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var pendingPopupImagePath by remember { mutableStateOf<String?>(null) }
     var pendingPopupCorner by remember { mutableStateOf<PopupCorner?>(null) }
     var pendingPopupElementCorner by remember { mutableStateOf<PopupElementCornerSelection?>(null) }
@@ -399,12 +399,14 @@ private fun HwtThemeApp() {
         }
     }
     val controlCenterImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val resourcePaths = pendingControlCenterImagePaths
-        pendingControlCenterImagePaths = null
-        uri?.let {
-            acceptReadUri(it)
-            resourcePaths?.forEach { resourcePath ->
-                state.appBackgroundOverrides[appBackgroundKey(SYSTEM_UI_COMPONENT, resourcePath)] = it
+        val pending = pendingControlCenterImage
+        pendingControlCenterImage = null
+        uri?.let { selected ->
+            acceptReadUri(selected)
+            pending?.let { (component, resourcePaths) ->
+                resourcePaths.forEach { resourcePath ->
+                    state.appBackgroundOverrides[appBackgroundKey(component, resourcePath)] = selected
+                }
             }
         }
     }
@@ -870,8 +872,8 @@ private fun HwtThemeApp() {
                     EditorPage.CONTROL_CENTER -> ControlCenterPage(
                         state = state,
                         brand = state.brand ?: ThemeBrand.HUAWEI,
-                        chooseImage = { resourcePaths ->
-                            pendingControlCenterImagePaths = resourcePaths
+                        chooseImage = { component, resourcePaths ->
+                            pendingControlCenterImage = component to resourcePaths
                             controlCenterImagePicker.launch(arrayOf("image/*"))
                         },
                         decodeDrawable = { componentEntryName, resourcePath ->
