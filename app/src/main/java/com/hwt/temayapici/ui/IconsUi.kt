@@ -1,0 +1,399 @@
+package com.hwt.temayapici.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hwt.temayapici.R
+import com.hwt.temayapici.editor.EditorState
+import com.hwt.temayapici.editor.iconOverrideKey
+import com.hwt.temayapici.editor.launcherIconBitmap
+import com.hwt.temayapici.editor.selectedIconBitmap
+import com.hwt.temayapici.model.IconFrameStyle
+import com.hwt.temayapici.model.LauncherIconSlot
+import com.hwt.temayapici.model.ThemeBrand
+import com.hwt.temayapici.ui.common.HexColorField
+
+@Composable
+fun IconsPage(
+    state: EditorState,
+    brand: ThemeBrand,
+    chooseIcon: (LauncherIconSlot) -> Unit,
+    chooseFrame: () -> Unit,
+    onFrameStyleChange: (IconFrameStyle?) -> Unit,
+    onFrameColorChange: (String) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val visibleSlots = state.launcherSlots.filter { slot ->
+        query.isBlank() || slot.label.contains(query, ignoreCase = true) || slot.packageName.contains(query, ignoreCase = true)
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Text("Uygulama ikonları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        item {
+            Text(
+                "Mevcut uygulama ikonunu koruyabilir veya ${brand.shortFormatName} için yeni bir PNG seçebilirsiniz. Hazır tema ikonu kullanılmaz.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        item {
+            IconFrameEditor(
+                brand = brand,
+                style = state.iconFrameStyle,
+                customImage = state.iconFrameImage,
+                frameColor = state.iconFrameColor,
+                chooseCustomImage = chooseFrame,
+                onStyleChange = onFrameStyleChange,
+                onColorChange = onFrameColorChange,
+            )
+        }
+        item { IconPhonePreview(state, brand) }
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Uygulama ya da paket ara") },
+                singleLine = true,
+            )
+        }
+        if (state.launcherSlots.isEmpty()) {
+            item { Text("Bu telefonda launcher kısayolu bulunamadı.") }
+        } else {
+            item {
+                Text(
+                    "${visibleSlots.size} uygulama gösteriliyor · çıktı PNG 192 × 192",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            items(visibleSlots, key = { it.entryName }) { slot ->
+                IconMappingCard(
+                    slot = slot,
+                    brand = brand,
+                    selectedIcon = state.iconOverrides[iconOverrideKey(slot, brand)],
+                    onChoose = { chooseIcon(slot) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun IconFrameEditor(
+    brand: ThemeBrand,
+    style: IconFrameStyle?,
+    customImage: Uri?,
+    frameColor: String,
+    chooseCustomImage: () -> Unit,
+    onStyleChange: (IconFrameStyle?) -> Unit,
+    onColorChange: (String) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("İkon çerçevesi", fontWeight = FontWeight.SemiBold)
+            Text(
+                if (brand == ThemeBrand.HUAWEI) {
+                    "Çerçeve tüm Huawei launcher ikonlarına uygulanır. Kaynak seçeneği mevcut temanın maskesini korur."
+                } else {
+                    "Şekil, seçtiğin ikonların PNG dosyasına işlenir. Kaynak seçeneği değişikliği kapatır."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            listOf(
+                null to "Kaynak",
+                IconFrameStyle.SQUARE to IconFrameStyle.SQUARE.title,
+                IconFrameStyle.ROUNDED to IconFrameStyle.ROUNDED.title,
+                IconFrameStyle.CIRCLE to IconFrameStyle.CIRCLE.title,
+                IconFrameStyle.SQUIRCLE to IconFrameStyle.SQUIRCLE.title,
+            ).chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { (option, title) ->
+                        val selected = style == option
+                        if (selected) {
+                            Button(
+                                onClick = { onStyleChange(option) },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(title) }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onStyleChange(option) },
+                                modifier = Modifier.weight(1f),
+                            ) { Text(title) }
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = chooseCustomImage) {
+                    Text(if (customImage == null) "Özel şeffaf PNG" else "Özel PNG değiştir")
+                }
+                if (style != null) {
+                    TextButton(onClick = { onStyleChange(null) }) { Text("Kaldır") }
+                }
+            }
+            if (style != null) {
+                HexColorField(
+                    value = frameColor,
+                    onValueChange = onColorChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Çerçeve rengi (şeffaf olabilir)") },
+                    supportingText = { Text("Özel PNG için şeffaf arka planlı 192×192 dosya seçin.") },
+                )
+            }
+        }
+    }
+}
+
+/** Theme Studio'daki canlı ikon alanından esinlenen, dışa aktarılmayan cihaz önizlemesi. */
+@Composable
+fun IconPhonePreview(state: EditorState, brand: ThemeBrand) {
+    val context = LocalContext.current
+    val previewSlots = state.launcherSlots.take(6)
+    Card(Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(218.dp)
+                .clip(RoundedCornerShape(24.dp)),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.theme_preview_placeholder),
+                contentDescription = "Geçici telefon önizleme arka planı",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.26f)),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Telefon önizlemesi",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "Geçici görsel",
+                        color = Color.White.copy(alpha = 0.84f),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                if (previewSlots.isEmpty()) {
+                    Text(
+                        "Önizleme için uygulama kısayolları yükleniyor…",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    previewSlots.chunked(3).forEach { rowSlots ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            rowSlots.forEach { slot ->
+                                PhonePreviewIcon(
+                                    slot = slot,
+                                    replacement = state.iconOverrides[iconOverrideKey(slot, brand)],
+                                    context = context,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(3 - rowSlots.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PhonePreviewIcon(
+    slot: LauncherIconSlot,
+    replacement: Uri?,
+    context: Context,
+    modifier: Modifier = Modifier,
+) {
+    val icon = remember(slot.entryName, replacement) {
+        replacement?.let { selectedIconBitmap(context, it) } ?: launcherIconBitmap(context, slot)
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.90f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (icon != null) {
+                Image(
+                    bitmap = icon.asImageBitmap(),
+                    contentDescription = "${slot.label} önizleme ikonu",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(4.dp),
+                )
+            }
+        }
+        Text(
+            slot.label,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+fun IconMappingCard(
+    slot: LauncherIconSlot,
+    brand: ThemeBrand,
+    selectedIcon: Uri?,
+    onChoose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val existingIcon = remember(slot.entryName) { launcherIconBitmap(context, slot) }
+    val replacementIcon = selectedIcon?.let { uri ->
+        remember(uri) { selectedIconBitmap(context, uri) }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconSlot(
+                    title = "Şu an",
+                    bitmap = existingIcon,
+                    onClick = null,
+                )
+                Text("→", fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                IconSlot(
+                    title = "Yeni",
+                    bitmap = replacementIcon,
+                    onClick = onChoose,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(slot.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (selectedIcon == null) "Yeni ikon eklemek için + alanına dokunun" else "Yeni ikon seçildi · değiştirmek için dokunun",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "${brand.shortFormatName} çıktısı: PNG · 192 × 192",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    slot.packageName,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun IconSlot(title: String, bitmap: Bitmap?, onClick: (() -> Unit)?) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "$title ikon",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                )
+            } else {
+                Text("+", fontSize = 32.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+

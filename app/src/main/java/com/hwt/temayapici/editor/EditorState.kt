@@ -1,0 +1,136 @@
+package com.hwt.temayapici.editor
+
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.hwt.temayapici.model.AppThemeInfo
+import com.hwt.temayapici.model.ExportRequest
+import com.hwt.temayapici.model.IconFrameStyle
+import com.hwt.temayapici.model.LauncherIconSlot
+import com.hwt.temayapici.model.PopupColorGroup
+import com.hwt.temayapici.model.PopupCorner
+import com.hwt.temayapici.model.PopupDecoration
+import com.hwt.temayapici.model.PopupImageTarget
+import com.hwt.temayapici.model.TemplateComponent
+import com.hwt.temayapici.model.ThemeBrand
+import com.hwt.temayapici.model.ThemeMetadata
+import com.hwt.temayapici.model.XiaomiPluginKind
+import com.hwt.temayapici.model.XiaomiPluginTarget
+import com.hwt.temayapici.util.isValidHexColor
+
+class EditorState {
+    var brand by mutableStateOf<ThemeBrand?>(null)
+    var loading by mutableStateOf(false)
+    var failure by mutableStateOf<String?>(null)
+    var sourcePackageName by mutableStateOf<String?>(null)
+    var sourceLoaded by mutableStateOf(false)
+    var components by mutableStateOf<List<TemplateComponent>>(emptyList())
+    var appThemes by mutableStateOf<List<AppThemeInfo>>(emptyList())
+    var frameworkThemes by mutableStateOf<List<AppThemeInfo>>(emptyList())
+    var popupTargets by mutableStateOf<List<PopupImageTarget>>(emptyList())
+    var launcherSlots by mutableStateOf<List<LauncherIconSlot>>(emptyList())
+    var xiaomiPlugins by mutableStateOf<List<XiaomiPluginTarget>>(emptyList())
+    /** SystemUI drawable bitmap paths for Xiaomi per-tile icon editing. */
+    var systemUiDrawables by mutableStateOf<List<String>>(emptyList())
+
+    var title by mutableStateOf("Yeni Tema")
+    var author by mutableStateOf("")
+    var version by mutableStateOf("12.0.0")
+    var homeWallpaper by mutableStateOf<Uri?>(null)
+    var lockWallpaper by mutableStateOf<Uri?>(null)
+    var regularFont by mutableStateOf<Uri?>(null)
+    var boldFont by mutableStateOf<Uri?>(null)
+    var iconFrameStyle by mutableStateOf<IconFrameStyle?>(null)
+    var iconFrameImage by mutableStateOf<Uri?>(null)
+    var iconFrameColor by mutableStateOf("#00000000")
+
+    val appColorOverrides = mutableStateMapOf<String, String>()
+    val appBackgroundOverrides = mutableStateMapOf<String, Uri>()
+    val popupColorOverrides = mutableStateMapOf<PopupColorGroup, String>()
+    val popupDecorations = mutableStateMapOf<String, PopupDecoration>()
+    val popupCornerImages = mutableStateMapOf<PopupCorner, Uri>()
+    val iconOverrides = mutableStateMapOf<String, Uri>()
+    val xiaomiPluginArchiveOverrides = mutableStateMapOf<XiaomiPluginKind, Uri>()
+    val xiaomiPluginFileOverrides = mutableStateMapOf<String, Uri>()
+    val xiaomiPluginColorOverrides = mutableStateMapOf<String, String>()
+
+    var exporting by mutableStateOf(false)
+    var exportProgress by mutableStateOf(0 to 0)
+    var exportResult by mutableStateOf<String?>(null)
+
+    fun clearPackageEdits() {
+        appColorOverrides.clear()
+        appBackgroundOverrides.clear()
+        popupColorOverrides.clear()
+        popupDecorations.clear()
+        popupCornerImages.clear()
+        iconOverrides.clear()
+        iconFrameStyle = null
+        iconFrameImage = null
+        iconFrameColor = "#00000000"
+        xiaomiPluginArchiveOverrides.clear()
+        xiaomiPluginFileOverrides.clear()
+        xiaomiPluginColorOverrides.clear()
+        exportResult = null
+    }
+}
+
+data class LoadedTemplate(
+    val brand: ThemeBrand,
+    val components: List<TemplateComponent>,
+    val appThemes: List<AppThemeInfo>,
+    val frameworkThemes: List<AppThemeInfo>,
+    val popupTargets: List<PopupImageTarget>,
+    val launcherSlots: List<LauncherIconSlot>,
+    val xiaomiPlugins: List<XiaomiPluginTarget>,
+    val systemUiDrawables: List<String> = emptyList(),
+)
+
+data class AppBackgroundSelection(
+    val component: String,
+    val resourcePath: String,
+)
+
+data class PopupElementCornerSelection(
+    val decorationKey: String,
+    val corner: PopupCorner,
+)
+
+fun EditorState.asExportRequest() = ExportRequest(
+    metadata = ThemeMetadata(title, author, version),
+    appColorOverrides = appColorOverrides.toMap(),
+    appBackgroundOverrides = appBackgroundOverrides.toMap(),
+    popupColorOverrides = popupColorOverrides.toMap(),
+    popupDecorations = popupDecorations.toMap(),
+    popupCornerImages = popupCornerImages.toMap(),
+    iconOverrides = iconOverrides.toMap(),
+    iconFrameStyle = iconFrameStyle,
+    iconFrameImage = iconFrameImage,
+    iconFrameColor = iconFrameColor,
+    regularFont = regularFont,
+    boldFont = boldFont,
+    homeWallpaper = homeWallpaper,
+    lockWallpaper = lockWallpaper,
+    xiaomiPluginArchiveOverrides = xiaomiPluginArchiveOverrides.toMap(),
+    xiaomiPluginFileOverrides = xiaomiPluginFileOverrides.toMap(),
+    xiaomiPluginColorOverrides = xiaomiPluginColorOverrides.toMap(),
+)
+
+fun isRequestValid(state: EditorState): Boolean =
+    invalidColorEntries(state).isEmpty()
+
+/** Returns human-readable descriptions of invalid hex fields for export errors. */
+fun invalidColorEntries(state: EditorState, maxShown: Int = 5): List<String> = buildList {
+    state.appColorOverrides.forEach { (key, value) ->
+        if (!isValidHexColor(value)) add("Uygulama rengi [$key] = \"$value\"")
+    }
+    state.popupColorOverrides.forEach { (group, value) ->
+        if (!isValidHexColor(value)) add("Pop-up ${group.title} = \"$value\"")
+    }
+    state.popupDecorations.forEach { (key, decoration) ->
+        if (!isValidHexColor(decoration.backgroundColor)) add("Kutucuk [$key] = \"${decoration.backgroundColor}\"")
+    }
+    if (!isValidHexColor(state.iconFrameColor)) add("İkon çerçeve rengi = \"${state.iconFrameColor}\"")
+}.take(maxShown)

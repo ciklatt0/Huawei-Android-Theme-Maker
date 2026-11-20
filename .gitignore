@@ -1,0 +1,29 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.DS_Store
+
+# Tema / araştırma artifaktları (kökte 200MB+ binary var, versiyonlama)
+*.mtz
+*.hwt
+*.apk
+*.dex
+*.mrm
+alınan-temalar/
+device-*.mtz
+xiaomi-*.mtz
+tmp-*.mtz
+original-*.mtz
+thememanager-*.apk
+tm-classes*.dex
+thememanager-classes.dex
+
+# opencode
+.opencode/cache/
+
+# Ekran görüntüleri referans (isteğe bağlı tut)
+# screen-*.png

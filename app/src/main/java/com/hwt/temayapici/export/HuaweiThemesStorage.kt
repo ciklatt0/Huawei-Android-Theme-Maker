@@ -1,0 +1,221 @@
+package com.hwt.temayapici.export
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import com.hwt.temayapici.data.TemplateRepository
+
+/** Direct local access to the standard Huawei theme folder. */
+object HuaweiThemesStorage {
+    private val REQUIRED_FRAMEWORKS = setOf("framework-res", "framework-res-hwext")
+
+    fun canRead(context: Context): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun canWrite(context: Context): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun requiresAllFilesAccess(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+    fun allFilesAccessIntent(context: Context): Intent = Intent(
+        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+        Uri.parse("package:${context.packageName}"),
+    )
+
+    fun createPendingFile(): File = File.createTempFile(
+        "hwt-tema-",
+        ".partial",
+        themesFolder(),
+    )
+
+    fun publish(pendingFile: File, fileName: String): File {
+        check(pendingFile.isFile && pendingFile.length() > 0L) {
+            "Geçici HWT dosyası oluşturulamadı."
+        }
+        val outputFile = File(themesFolder(), fileName)
+        runCatching {
+            Files.move(
+                pendingFile.toPath(),
+                outputFile.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }.getOrElse {
+            Files.move(
+                pendingFile.toPath(),
+                outputFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+        check(outputFile.isFile && outputFile.length() > 0L) {
+            "HWT dosyası Huawei/Themes klasörüne taşınamadı."
+        }
+        return outputFile
+    }
+
+    fun notifyCreated(context: Context, outputFile: File) {
+        outputFile.setReadable(true, false)
+        MediaScannerConnection.scanFile(
+            context,
+            arrayOf(outputFile.absolutePath),
+            arrayOf("application/zip"),
+            null,
+        )
+        // Huawei Temalar uygulaması da liste yenilemeyi dosya taramasına
+        // bağlar; klasör yayını gönderilmeden yeni HWT görünmeyebilir.
+        runCatching {
+            context.sendBroadcast(
+                Intent("miui.intent.action.MEDIA_SCANNER_SCAN_FOLDER").apply {
+                    putExtra("miui.intent.extra.EXTRA_FILE_PATH", outputFile.parent)
+                },
+            )
+        }
+        runCatching {
+            context.sendBroadcast(
+                Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE).apply {
+                    data = Uri.fromFile(outputFile)
+                },
+            )
+        }
+    }
+
+    /**
+     * Finds the most likely currently available HWT without asking the user to pick a
+     * file. Huawei does not expose the active theme through a public Android API, so
+     * this searches the public Huawei/theme locations and prefers a recent file in a
+     * Themes directory.
+     */
+    fun findCurrentHwt(): File? {
+        return findHwtCandidates().maxWithOrNull(
+            compareBy<File> {
+                if (it.parentFile?.name.equals("Themes", ignoreCase = true)) 1 else 0
+            }.thenBy { it.lastModified() },
+        )
+    }
+
+    /**
+     * Copies the selected HWT into the session workspace and adds only missing
+     * framework-res packages from another local HWT. No icons, previews or app packages
+     * are imported from the fallback; this is solely to satisfy Themes' framework check.
+     */
+    fun prepareWorkingCopy(source: File, destination: File): File {
+        val missing = REQUIRED_FRAMEWORKS - outerEntryNames(source)
+        val fallback = if (missing.isEmpty()) null else findFrameworkSourceHwt(source)
+        destination.parentFile?.mkdirs()
+        if (fallback == null) {
+            source.copyTo(destination, overwrite = true)
+            return destination
+        }
+
+        FileInputStream(source).use { sourceInput ->
+            ZipInputStream(sourceInput).use { sourceArchive ->
+                FileOutputStream(destination).use { destinationOutput ->
+                    ZipOutputStream(destinationOutput).use { output ->
+                        val copied = mutableSetOf<String>()
+                        var entry = sourceArchive.nextEntry
+                        while (entry != null) {
+                            val name = entry.name
+                            copied += TemplateRepository.normalizeHwtEntryName(name)
+                            output.putNextEntry(ZipEntry(name))
+                            if (!entry.isDirectory) sourceArchive.copyTo(output)
+                            output.closeEntry()
+                            sourceArchive.closeEntry()
+                            entry = sourceArchive.nextEntry
+                        }
+
+                        FileInputStream(fallback).use { fallbackInput ->
+                            ZipInputStream(fallbackInput).use { fallbackArchive ->
+                                var fallbackEntry = fallbackArchive.nextEntry
+                                while (fallbackEntry != null) {
+                                    val normalized = TemplateRepository.normalizeHwtEntryName(fallbackEntry.name)
+                                    if (!fallbackEntry.isDirectory && normalized in missing && normalized !in copied) {
+                                        output.putNextEntry(ZipEntry(normalized))
+                                        fallbackArchive.copyTo(output)
+                                        output.closeEntry()
+                                        copied += normalized
+                                    }
+                                    fallbackArchive.closeEntry()
+                                    fallbackEntry = fallbackArchive.nextEntry
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return destination
+    }
+
+    private fun findFrameworkSourceHwt(excluding: File): File? = findHwtCandidates()
+        .filterNot { it.absolutePath.equals(excluding.absolutePath, ignoreCase = true) }
+        .filter { REQUIRED_FRAMEWORKS.all { required -> required in outerEntryNames(it) } }
+        .maxByOrNull(File::lastModified)
+
+    private fun outerEntryNames(file: File): Set<String> = runCatching {
+        FileInputStream(file).use { input ->
+            ZipInputStream(input).use { archive ->
+                buildSet {
+                    var entry = archive.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) add(TemplateRepository.normalizeHwtEntryName(entry.name))
+                        archive.closeEntry()
+                        entry = archive.nextEntry
+                    }
+                }
+            }
+        }
+    }.getOrDefault(emptySet())
+
+    private fun findHwtCandidates(): List<File> {
+        val external = Environment.getExternalStorageDirectory()
+        val roots = listOf(
+            File(external, "Huawei/Themes"),
+            File(external, "Huawei"),
+            File(external, "Themes"),
+            File(external, "Download"),
+            File(external, "Downloads"),
+        ).filter { it.isDirectory }.distinctBy { it.absolutePath.lowercase() }
+
+        return roots.asSequence()
+            .flatMap { root ->
+                runCatching {
+                    root.walkTopDown()
+                        .onEnter { directory -> directory.name !in setOf("Android", ".thumbnails", "cache") }
+                        .maxDepth(4)
+                        .filter { it.isFile && it.extension.equals("hwt", ignoreCase = true) }
+                        .asSequence()
+                }.getOrDefault(emptySequence())
+            }
+            .distinctBy { it.absolutePath.lowercase() }
+            .toList()
+    }
+
+    private fun themesFolder(): File {
+        val folder = File(Environment.getExternalStorageDirectory(), "Huawei/Themes")
+        check(folder.isDirectory || folder.mkdirs()) {
+            "Huawei/Themes klasörü oluşturulamadı."
+        }
+        return folder
+    }
+}
