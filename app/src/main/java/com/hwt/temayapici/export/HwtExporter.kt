@@ -241,11 +241,19 @@ class HwtExporter(
                     "icon_border.png" to transformer.iconBorderPng(style, request.iconFrameColor),
                 )
             }.orEmpty()
+            val replacements = request.iconOverrides
+                .mapKeys { (packageName, _) -> "$packageName.png".lowercase() }
+            val keepAllSourceIcons = request.iconPackageNames.isEmpty()
+            val installedIconNames = request.iconPackageNames
+                .asSequence()
+                .map { it.removeSuffix(".png").lowercase() }
+                .flatMap { sequenceOf("$it.png", "$it.png.png") }
+                .toSet()
 
             // Theme Store indekslemesi arşivdeki girdi sayısına göre uzuyor.
             // kaynak HWT'deki 2604 paket ikonunun tamamını kopyalamak çıktıyı
-            // gereksiz yere ~17 MB şişiriyor. Launcher'ın ihtiyaç duyduğu sabit
-            // dosyaları ve kullanıcının seçtiği ikonları yazmak yeterli.
+            // gereksiz yere ~17 MB şişiriyor. Kurulu uygulamaların ve seçilen
+            // ikonların dosyalarını yazmak tema görünümünü koruyor.
             val preservedNames = setOf(
                 "config.xml",
                 "icon_mask.png",
@@ -261,9 +269,15 @@ class HwtExporter(
                     while (entry != null) {
                         val path = entry.name.replace('\\', '/')
                         val normalized = path.lowercase()
-                        val preserved = normalized in preservedNames || normalized.startsWith("icon_background_")
+                        val preserved = keepAllSourceIcons || normalized in preservedNames ||
+                            normalized.startsWith("icon_background_") || normalized in installedIconNames
                         if (!entry.isDirectory && preserved && normalized !in copied) {
-                            writeBytes(icons, path, frameEntries[normalized] ?: source.readBytes())
+                            val replacement = frameEntries[normalized]?.let { bytes ->
+                                path to bytes
+                            } ?: replacements[normalized]?.let { uri ->
+                                path to transformer.iconPng(uri, frameMask)
+                            } ?: (path to source.readBytes())
+                            writeBytes(icons, replacement.first, replacement.second)
                             copied += normalized
                         }
                         source.closeEntry()

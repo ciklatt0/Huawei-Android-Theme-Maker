@@ -83,6 +83,8 @@ data class ExportRequest(
     val xiaomiPluginFileOverrides: Map<String, Uri> = emptyMap(),
     /** Individual XML color overrides: outer\u0000innerPath\u0003colorName. */
     val xiaomiPluginColorOverrides: Map<String, String> = emptyMap(),
+    /** Installed launcher packages/activities; keeps exported icon archives small. */
+    val iconPackageNames: Set<String> = emptySet(),
 )
 
 enum class PopupColorGroup(val title: String) {

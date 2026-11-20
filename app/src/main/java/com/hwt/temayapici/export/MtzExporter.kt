@@ -234,11 +234,17 @@ class MtzExporter(
                 .mapKeys { (path, _) -> path.lowercase() }
             val copied = linkedSetOf<String>()
             val sourceIcons = (repository as? MtzRepository)?.readOuterEntry("icons")
+            val keepAllSourceIcons = request.iconPackageNames.isEmpty()
+            val installedIconPaths = request.iconPackageNames
+                .asSequence()
+                .map { it.removeSuffix(".png").lowercase() }
+                .map { "res/drawable-xxhdpi/$it.png" }
+                .toSet()
 
-            // Keep the source archive intact (including fancy_icons and all
-            // unedited package icons). MIUI accepts the archive only when its
-            // expected nested layout is retained; selected entries are replaced
-            // in place below.
+            // MIUI expects the nested layout and the whole fancy_icons tree to
+            // stay intact. The plain package PNGs are only needed for installed
+            // apps, so unrelated ones are dropped to keep Theme Store indexing
+            // fast. Empty iconPackageNames keeps the original archive intact.
             if (sourceIcons != null && isZipData(sourceIcons)) {
                 ZipInputStream(ByteArrayInputStream(sourceIcons)).use { source ->
                     var entry = source.nextEntry
@@ -246,10 +252,13 @@ class MtzExporter(
                         val path = entry.name.replace('\\', '/')
                         val normalized = path.lowercase()
                         val replacement = replacements[normalized]
+                        val keep = keepAllSourceIcons || entry.isDirectory ||
+                            normalized.startsWith("fancy_icons/") ||
+                            normalized in installedIconPaths || normalized in replacements
                         if (!entry.isDirectory && replacement != null && normalized !in copied) {
                             writeBytes(icons, path, iconBytes(request, replacement))
                             copied += normalized
-                        } else if (!copied.contains(normalized)) {
+                        } else if (keep && !copied.contains(normalized)) {
                             writeBytes(icons, path, if (entry.isDirectory) ByteArray(0) else source.readBytes())
                             copied += normalized
                         }

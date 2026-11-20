@@ -116,6 +116,12 @@ fun EditorState.asExportRequest() = ExportRequest(
     xiaomiPluginArchiveOverrides = xiaomiPluginArchiveOverrides.toMap(),
     xiaomiPluginFileOverrides = xiaomiPluginFileOverrides.toMap(),
     xiaomiPluginColorOverrides = xiaomiPluginColorOverrides.toMap(),
+    iconPackageNames = buildSet {
+        launcherSlots.forEach { slot ->
+            add(slot.packageName)
+            add(slot.entryName)
+        }
+    },
 )
 
 fun isRequestValid(state: EditorState): Boolean =
