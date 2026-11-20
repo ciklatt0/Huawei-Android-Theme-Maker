@@ -20,8 +20,9 @@ object ThemeXml {
         popupOverrides: Map<PopupColorGroup, String>,
     ): String = colorTag.replace(xml) { match ->
         val resourceName = match.groupValues[2]
-        val replacement = PopupClassifier.classify(resourceName)?.let(popupOverrides::get)
-            ?: individualOverrides[resourceName]
+        // Kullanıcının tek tek değiştirdiği renk, grup varsayılanını her zaman yener.
+        val replacement = individualOverrides[resourceName]
+            ?: PopupClassifier.classify(resourceName)?.let(popupOverrides::get)
 
         if (replacement == null) {
             match.value

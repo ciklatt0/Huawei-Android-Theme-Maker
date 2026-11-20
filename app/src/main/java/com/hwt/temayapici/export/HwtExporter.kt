@@ -18,6 +18,69 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+/** Normalized (lowercase) font paths used by the Huawei export pipeline. */
+internal fun hwtFontSourcePaths(regularSelected: Boolean, boldSelected: Boolean): List<String> = buildList {
+    if (regularSelected) {
+        add("fonts/roboto-regular.ttf")
+        add("fonts/droidsans.ttf")
+    }
+    if (boldSelected) {
+        add("fonts/roboto-bold.ttf")
+        add("fonts/droidsans-bold.ttf")
+    }
+}
+
+/** Patches the source description instead of generating a new one from scratch. */
+internal fun patchHwtDescriptionXml(
+    original: String,
+    title: String?,
+    author: String?,
+    version: String?,
+): String {
+    var result = original
+    fun replaceTag(tag: String, value: String?) {
+        val newValue = value?.takeIf { it.isNotBlank() } ?: return
+        val escaped = escapeHwtXml(newValue)
+        val pattern = Regex("<($tag)\\b([^>]*)>([^<]*)</\\1>", RegexOption.IGNORE_CASE)
+        result = if (pattern.containsMatchIn(result)) {
+            pattern.replace(result) { match ->
+                "<${match.groupValues[1]}${match.groupValues[2]}>$escaped</${match.groupValues[1]}>"
+            }
+        } else {
+            insertBeforeHwtRootEnd(result, "<$tag>$escaped</$tag>")
+        }
+    }
+    replaceTag("title", title)
+    replaceTag("title-cn", title)
+    replaceTag("author", author)
+    replaceTag("designer", author)
+    replaceTag("version", version)
+    return result
+}
+
+private fun insertBeforeHwtRootEnd(xml: String, fragment: String): String {
+    val selfClosing = Regex("<(HwTheme)\\b([^>]*)/>", RegexOption.IGNORE_CASE).find(xml)
+    if (selfClosing != null) {
+        return xml.replaceRange(
+            selfClosing.range,
+            "<${selfClosing.groupValues[1]}${selfClosing.groupValues[2]}>$fragment</${selfClosing.groupValues[1]}>",
+        )
+    }
+    val closing = Regex("</\\s*HwTheme\\s*>", RegexOption.IGNORE_CASE).find(xml)
+    return if (closing != null) {
+        xml.substring(0, closing.range.first) + fragment + xml.substring(closing.range.first)
+    } else {
+        xml + fragment
+    }
+}
+
+internal fun escapeHwtXml(value: String): String = value
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
+    .replace("'", "&apos;")
+
 class HwtExporter(
     private val repository: ThemeRepository,
     private val contentResolver: ContentResolver,
@@ -28,46 +91,56 @@ class HwtExporter(
         destination: Uri,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ) {
+        // Hedef dosyayı açmadan önce kaynağı doğrula; aksi halde hatalı bir
+        // HWT mevcut çıktıyı truncate edip yarım dosya bırakıyor.
+        val sourceScan = scanBaseTheme()
+        check(sourceScan.hasHuaweiLauncher) {
+            "Varsayılan HWT içinde com.huawei.android.launcher bulunamadı."
+        }
+        check(sourceScan.hasFrameworkRes && sourceScan.hasFrameworkHwext) {
+            "Themes uygulaması için framework-res ve framework-res-hwext paketleri gerekli."
+        }
+
         val output = requireNotNull(contentResolver.openOutputStream(destination, "w")) {
             "Dışa aktarma dosyası açılamadı."
         }
         output.buffered().use { stream ->
             ZipOutputStream(stream).use { hwt ->
-                val descriptionBytes = descriptionXml(request).toByteArray(Charsets.UTF_8)
                 val changedComponents = components.filter { component -> requiresRewrite(component, request) }
                 val replacements = linkedMapOf<String, ByteArray>()
                 changedComponents.forEach { component ->
                     replacements[component.hwtEntryName] = rewriteComponent(component, request)
                 }
 
-                // Font dosyaları görseller gibi kaynak HWT'deki yerinde yazılmalı.
-                // Sona eklenen fonts/ girdilerini EMUI okumuyor; kaynakta yoksa
-                // description.xml'in hemen önüne yerleştiriyoruz.
-                val fontSources = linkedMapOf<String, Uri>()
-                (request.regularFont ?: request.boldFont)?.let { font ->
-                    listOf("fonts/Roboto-Regular.ttf", "fonts/DroidSans.ttf")
-                        .forEach { fontSources[it] = font }
-                }
-                (request.boldFont ?: request.regularFont)?.let { font ->
-                    listOf("fonts/Roboto-Bold.ttf", "fonts/DroidSans-Bold.ttf")
-                        .forEach { fontSources[it] = font }
-                }
+                // Font yolları küçük harfe sabitlenir; kaynak HWT'deki yol büyük
+                // harfli olsa bile aynı girdi yerinde değiştirilir, sona yeni
+                // bir kopya eklenmez.
+                val fontSources = buildFontSources(request)
                 val copiedFontPaths = linkedSetOf<String>()
-                var wroteDescription = false
+                val reportedFontPaths = linkedSetOf<String>()
 
-                // MIUI'de olduğu gibi EMUI de `icons` arşivini kaynak HWT'deki
-                // konumunda bekler. Değiştirilmiş arşivi en sona eklemek ZIP'ı
-                // geçerli kılsa bile launcher eski girdiyi okumaya devam eder.
+                // EMUI `icons` arşivini kaynak HWT'deki konumunda okur. Sona
+                // eklenen kopya launcher tarafından görülmez.
                 val iconReplacement = if (request.iconOverrides.isNotEmpty() || request.iconFrameStyle != null) {
                     createIconsArchive(request)
                 } else {
                     null
                 }
-                var wroteIcons = false
+                val imageTransformer = ImageTransformer(contentResolver)
+                val totalWork = changedComponents.size + 1 /* description.xml */ +
+                    (if (iconReplacement != null) 1 else 0) +
+                    fontSources.size +
+                    (if (request.homeWallpaper != null) 1 else 0) +
+                    (if (request.lockWallpaper != null) 1 else 0)
                 var completed = 0
-                var hasHuaweiLauncher = false
-                var hasFrameworkRes = false
-                var hasFrameworkHwext = false
+                fun markComplete(count: Int = 1) {
+                    completed += count
+                    onProgress(completed.coerceAtMost(totalWork), totalWork)
+                }
+
+                var wroteDescription = false
+                var wroteIcons = false
+                var fallbackDescription: ByteArray? = null
 
                 // The repository is backed by the user's copied device HWT. The APK no
                 // longer supplies a default theme to mutate at runtime.
@@ -77,29 +150,35 @@ class HwtExporter(
                         while (entry != null) {
                             val name = entry.name
                             val outputName = TemplateRepository.normalizeHwtEntryName(name)
-                            if (outputName == HUAWEI_LAUNCHER_ENTRY) hasHuaweiLauncher = true
-                            if (outputName == FRAMEWORK_RES_ENTRY) hasFrameworkRes = true
-                            if (outputName == FRAMEWORK_HWEXT_ENTRY) hasFrameworkHwext = true
                             val replacement = replacements.remove(outputName)
                             val isIcons = outputName.equals("icons", ignoreCase = true)
                             val isDescription = outputName.equals("description.xml", ignoreCase = true)
                             val isFonts = outputName.equals("fonts/", ignoreCase = true) ||
                                 outputName.startsWith("fonts/", ignoreCase = true)
-                            val skipWallpaper =
-                                (request.homeWallpaper != null && name.startsWith("wallpaper/home_wallpaper_0.")) ||
-                                    (request.lockWallpaper != null && name.startsWith("wallpaper/unlock_wallpaper_0."))
+                            val isHomeWallpaper = request.homeWallpaper != null &&
+                                sourceScan.homeWallpaperEntry?.equals(name, ignoreCase = true) == true
+                            val isLockWallpaper = request.lockWallpaper != null &&
+                                sourceScan.lockWallpaperEntry?.equals(name, ignoreCase = true) == true
                             when {
                                 isDescription -> {
-                                    baseArchive.readBytes()
-                                    writeMissingFonts(hwt, fontSources, copiedFontPaths)
-                                    writeBytes(hwt, outputName, descriptionBytes)
+                                    val original = baseArchive.readBytes()
+                                    fallbackDescription = patchHwtDescriptionXml(
+                                        original = original.toString(Charsets.UTF_8),
+                                        title = request.metadata.title,
+                                        author = request.metadata.author,
+                                        version = request.metadata.version,
+                                    ).toByteArray(Charsets.UTF_8)
+                                    writeMissingFonts(hwt, fontSources, copiedFontPaths).let(::markComplete)
+                                    writeBytes(hwt, outputName, fallbackDescription!!)
                                     wroteDescription = true
+                                    markComplete()
                                 }
 
                                 isIcons && iconReplacement != null -> {
                                     baseArchive.readBytes()
                                     writeBytes(hwt, outputName, iconReplacement)
                                     wroteIcons = true
+                                    markComplete()
                                 }
 
                                 isFonts -> {
@@ -107,10 +186,14 @@ class HwtExporter(
                                     val font = fontSources[normalized]
                                     when {
                                         font != null && normalized !in copiedFontPaths -> {
-                                            // Kullanıcı fontunu kaynağın kendi yerine yaz; daha sonra
-                                            // description.xml'de aynı yol tekrar yazılmasın.
-                                            writeFromUri(hwt, normalized, font)
+                                            // Kaynağın dosya adını/büyük-küçük harfini koru;
+                                            // sadece arama anahtarı normalize edildi.
+                                            writeFromUri(hwt, outputName, font)
                                             copiedFontPaths += normalized
+                                            if (normalized !in reportedFontPaths) {
+                                                reportedFontPaths += normalized
+                                                markComplete()
+                                            }
                                         }
 
                                         entry.isDirectory -> {
@@ -131,46 +214,107 @@ class HwtExporter(
                                     }
                                 }
 
-                                !skipWallpaper -> {
-                                    writeBytes(hwt, outputName, replacement ?: baseArchive.readBytes())
-                                    if (replacement != null) {
-                                        completed++
-                                        onProgress(completed, changedComponents.size)
-                                    }
+                                isHomeWallpaper -> {
+                                    val original = baseArchive.readBytes()
+                                    val wallpaper = requireNotNull(request.homeWallpaper)
+                                    // Aynı girdi adını koru; EMUI duvar kâğıdını
+                                    // uzantıya göre değil HWT içindeki yola göre arar.
+                                    writeBytes(
+                                        hwt,
+                                        name,
+                                        imageTransformer.replacementFor(wallpaper, original, name),
+                                    )
+                                    markComplete()
                                 }
 
-                                !entry.isDirectory -> baseArchive.readBytes()
+                                isLockWallpaper -> {
+                                    val original = baseArchive.readBytes()
+                                    val wallpaper = requireNotNull(request.lockWallpaper)
+                                    writeBytes(
+                                        hwt,
+                                        name,
+                                        imageTransformer.replacementFor(wallpaper, original, name),
+                                    )
+                                    markComplete()
+                                }
+
+                                else -> {
+                                    val bytes = baseArchive.readBytes()
+                                    writeBytes(hwt, outputName, replacement ?: bytes)
+                                    if (replacement != null) markComplete()
+                                }
                             }
                             baseArchive.closeEntry()
                             entry = baseArchive.nextEntry
                         }
                     }
                 }
-                check(hasHuaweiLauncher) {
-                    "Varsayılan HWT içinde com.huawei.android.launcher bulunamadı."
-                }
-                check(hasFrameworkRes && hasFrameworkHwext) {
-                    "Themes uygulaması için framework-res ve framework-res-hwext paketleri gerekli."
-                }
 
                 replacements.forEach { (name, data) ->
                     writeBytes(hwt, name, data)
-                    completed++
-                    onProgress(completed, changedComponents.size)
+                    markComplete()
                 }
                 if (iconReplacement != null && !wroteIcons) {
                     writeBytes(hwt, "icons", iconReplacement)
+                    markComplete()
                 }
-                writeMissingFonts(hwt, fontSources, copiedFontPaths)
-                request.homeWallpaper?.let { wallpaper ->
-                    writeFromUri(hwt, "wallpaper/home_wallpaper_0.${extensionFor(wallpaper, "png")}", wallpaper)
+                writeMissingFonts(hwt, fontSources, copiedFontPaths).let(::markComplete)
+                if (request.homeWallpaper != null && sourceScan.homeWallpaperEntry == null) {
+                    val path = "wallpaper/home_wallpaper_0.${extensionFor(request.homeWallpaper!!, "png")}"
+                    writeBytes(hwt, path, imageTransformer.replacementFor(request.homeWallpaper!!, 1080, 1920, path))
+                    markComplete()
                 }
-                request.lockWallpaper?.let { wallpaper ->
-                    writeFromUri(hwt, "wallpaper/unlock_wallpaper_0.${extensionFor(wallpaper, "jpg")}", wallpaper)
+                if (request.lockWallpaper != null && sourceScan.lockWallpaperEntry == null) {
+                    val path = "wallpaper/unlock_wallpaper_0.${extensionFor(request.lockWallpaper!!, "jpg")}"
+                    writeBytes(hwt, path, imageTransformer.replacementFor(request.lockWallpaper!!, 1080, 1920, path))
+                    markComplete()
                 }
-                if (!wroteDescription) writeBytes(hwt, "description.xml", descriptionBytes)
+                if (!wroteDescription) {
+                    writeBytes(
+                        hwt,
+                        "description.xml",
+                        fallbackDescription ?: fallbackDescriptionXml(request).toByteArray(Charsets.UTF_8),
+                    )
+                    markComplete()
+                }
+                onProgress(completed.coerceAtMost(totalWork), totalWork)
             }
         }
+    }
+
+    /** One cheap pass gives us structural validation and exact wallpaper slots. */
+    private fun scanBaseTheme(): OuterScan = repository.openBaseTheme().use { input ->
+        ZipInputStream(input).use { archive ->
+            val names = linkedSetOf<String>()
+            var homeWallpaper: String? = null
+            var lockWallpaper: String? = null
+            var entry = archive.nextEntry
+            while (entry != null) {
+                val normalized = TemplateRepository.normalizeHwtEntryName(entry.name).lowercase()
+                if (!entry.isDirectory) {
+                    names += normalized
+                    if (homeWallpaper == null && normalized.startsWith("wallpaper/home_wallpaper_0.")) {
+                        homeWallpaper = entry.name
+                    }
+                    if (lockWallpaper == null && normalized.startsWith("wallpaper/unlock_wallpaper_0.")) {
+                        lockWallpaper = entry.name
+                    }
+                }
+                archive.closeEntry()
+                entry = archive.nextEntry
+            }
+            OuterScan(names, homeWallpaper, lockWallpaper)
+        }
+    }
+
+    private data class OuterScan(
+        val names: Set<String>,
+        val homeWallpaperEntry: String?,
+        val lockWallpaperEntry: String?,
+    ) {
+        val hasHuaweiLauncher: Boolean get() = HUAWEI_LAUNCHER_ENTRY in names
+        val hasFrameworkRes: Boolean get() = FRAMEWORK_RES_ENTRY in names
+        val hasFrameworkHwext: Boolean get() = FRAMEWORK_HWEXT_ENTRY in names
     }
 
     private fun requiresRewrite(component: TemplateComponent, request: ExportRequest): Boolean {
@@ -191,6 +335,9 @@ class HwtExporter(
         )
     }
 
+    private fun <T> Map<String, T>.valueForPath(path: String): T? =
+        this[path] ?: entries.firstOrNull { it.key.equals(path, ignoreCase = true) }?.value
+
     private fun rewriteComponent(component: TemplateComponent, request: ExportRequest): ByteArray =
         ByteArrayOutputStream().use { output ->
             ZipOutputStream(output).use { replacement ->
@@ -204,63 +351,84 @@ class HwtExporter(
                     .filterKeys { it.startsWith("${component.hwtEntryName}\u0002") }
                     .mapKeys { (key, _) -> key.substringAfter('\u0002') }
                 val writtenEntries = mutableSetOf<String>()
+                val transformer = ImageTransformer(contentResolver)
                 repository.openComponent(component).use { original ->
                     ZipInputStream(original).use { archive ->
                         var entry = archive.nextEntry
                         while (entry != null) {
-                            if (!entry.isDirectory) {
-                                val originalBytes = archive.readBytes()
-                                val hasPopupFrame = request.popupColorOverrides.containsKey(PopupColorGroup.SURFACE) ||
-                                    request.popupCornerImages.isNotEmpty()
-                                val imageOverride = componentBackgroundOverrides[entry.name]
-                                val baseBytes = imageOverride?.let { uri ->
-                                    ImageTransformer(contentResolver).replacementFor(uri, originalBytes, entry.name)
-                                } ?: originalBytes
-                                val bytes: ByteArray? = when {
-                                    entry.name.endsWith("theme.xml", true) -> ThemeXml.apply(
-                                        xml = originalBytes.toString(Charsets.UTF_8),
-                                        individualOverrides = componentOverrides
-                                            .filterKeys { it.startsWith("${entry.name}\u0003") }
-                                            .mapKeys { (key, _) -> key.substringAfter('\u0003') },
-                                        popupOverrides = request.popupColorOverrides,
-                                    ).toByteArray(Charsets.UTF_8)
+                            val normalizedEntry = entry.name.replace('\\', '/')
+                            val dedupeKey = normalizedEntry.lowercase()
+                            if (dedupeKey !in writtenEntries) {
+                                if (entry.isDirectory) {
+                                    // Dizin girdilerini koru; bazı EMUI sürümleri
+                                    // boş olsalar bile bunların varlığını kontrol eder.
+                                    replacement.putNextEntry(ZipEntry(entry.name))
+                                    replacement.closeEntry()
+                                    writtenEntries += dedupeKey
+                                } else {
+                                    val originalBytes = archive.readBytes()
+                                    val imageOverride = componentBackgroundOverrides.valueForPath(entry.name)
+                                    val baseBytes = imageOverride?.let { uri ->
+                                        transformer.replacementFor(uri, originalBytes, entry.name)
+                                    } ?: originalBytes
+                                    val decoration = componentPopupDecorations.valueForPath(entry.name)
+                                    // Kutucuk bazlı ayarlar global pop-up stilini ezmesin;
+                                    // global renk/köşeler taban, kutucuk ayarları üst katman.
+                                    val decorationColor = decoration?.backgroundColor
+                                        ?.takeIf { it.isNotBlank() && !it.equals("#FFFFFFFF", ignoreCase = true) }
+                                    val decorationBackground = decorationColor
+                                        ?: request.popupColorOverrides[PopupColorGroup.SURFACE]
+                                        ?: decoration?.backgroundColor
+                                    val decorationCorners = request.popupCornerImages + decoration?.cornerImages.orEmpty()
+                                    val hasDecoration = decoration != null &&
+                                        (decorationBackground != null || decorationCorners.isNotEmpty())
+                                    val hasPopupFrame = request.popupColorOverrides.containsKey(PopupColorGroup.SURFACE) ||
+                                        request.popupCornerImages.isNotEmpty() || hasDecoration
+                                    val bytes: ByteArray? = when {
+                                        entry.name.endsWith("theme.xml", true) -> ThemeXml.apply(
+                                            xml = originalBytes.toString(Charsets.UTF_8),
+                                            individualOverrides = componentOverrides
+                                                .filterKeys { it.startsWith("${entry.name}\u0003") }
+                                                .mapKeys { (key, _) -> key.substringAfter('\u0003') },
+                                            popupOverrides = request.popupColorOverrides,
+                                        ).toByteArray(Charsets.UTF_8)
 
-                                    componentPopupDecorations.containsKey(entry.name) ->
-                                        componentPopupDecorations.getValue(entry.name).let { decoration ->
-                                            ImageTransformer(contentResolver).popupDecoration(
+                                        hasDecoration -> transformer.popupDecoration(
+                                            targetBytes = baseBytes,
+                                            targetPath = entry.name,
+                                            backgroundColor = decorationBackground,
+                                            cornerImages = decorationCorners,
+                                        )
+
+                                        imageOverride != null && PopupClassifier.isPopupBitmap(entry.name) && hasPopupFrame ->
+                                            transformer.popupDecoration(
                                                 targetBytes = baseBytes,
                                                 targetPath = entry.name,
-                                                backgroundColor = decoration.backgroundColor,
-                                                cornerImages = decoration.cornerImages,
+                                                backgroundColor = request.popupColorOverrides[PopupColorGroup.SURFACE],
+                                                cornerImages = request.popupCornerImages,
                                             )
-                                        }
 
-                                    imageOverride != null && PopupClassifier.isPopupBitmap(entry.name) && hasPopupFrame ->
-                                        ImageTransformer(contentResolver).popupDecoration(
-                                            targetBytes = baseBytes,
-                                            targetPath = entry.name,
-                                            backgroundColor = request.popupColorOverrides[PopupColorGroup.SURFACE],
-                                            cornerImages = request.popupCornerImages,
-                                        )
+                                        imageOverride != null -> baseBytes
 
-                                    imageOverride != null -> baseBytes
+                                        PopupClassifier.isPopupBitmap(entry.name) && hasPopupFrame ->
+                                            transformer.popupDecoration(
+                                                targetBytes = baseBytes,
+                                                targetPath = entry.name,
+                                                backgroundColor = request.popupColorOverrides[PopupColorGroup.SURFACE],
+                                                cornerImages = request.popupCornerImages,
+                                            )
 
-                                    PopupClassifier.isPopupBitmap(entry.name) && hasPopupFrame ->
-                                        ImageTransformer(contentResolver).popupDecoration(
-                                            targetBytes = baseBytes,
-                                            targetPath = entry.name,
-                                            backgroundColor = request.popupColorOverrides[PopupColorGroup.SURFACE],
-                                            cornerImages = request.popupCornerImages,
-                                        )
-
-                                    else -> baseBytes
+                                        else -> baseBytes
+                                    }
+                                    bytes?.let { value ->
+                                        replacement.putNextEntry(ZipEntry(entry.name))
+                                        replacement.write(value)
+                                        replacement.closeEntry()
+                                        writtenEntries += dedupeKey
+                                    }
                                 }
-                                bytes?.let { value ->
-                                    replacement.putNextEntry(ZipEntry(entry.name))
-                                    replacement.write(value)
-                                    replacement.closeEntry()
-                                    writtenEntries += entry.name
-                                }
+                            } else if (!entry.isDirectory) {
+                                archive.readBytes()
                             }
                             archive.closeEntry()
                             entry = archive.nextEntry
@@ -272,9 +440,9 @@ class HwtExporter(
                 // all. If the user selected a replacement for such a path, add a valid image
                 // entry instead of silently dropping the edit.
                 componentBackgroundOverrides.forEach { (path, uri) ->
-                    if (path !in writtenEntries) {
+                    if (path.lowercase() !in writtenEntries) {
                         val (width, height) = missingImageSize(path)
-                        val bytes = ImageTransformer(contentResolver).replacementFor(
+                        val bytes = transformer.replacementFor(
                             source = uri,
                             targetWidth = width,
                             targetHeight = height,
@@ -283,7 +451,7 @@ class HwtExporter(
                         replacement.putNextEntry(ZipEntry(path))
                         replacement.write(bytes)
                         replacement.closeEntry()
-                        writtenEntries += path
+                        writtenEntries += path.lowercase()
                     }
                 }
             }
@@ -310,8 +478,14 @@ class HwtExporter(
                 normalizedPath == "icon_border.png" -> frameBorder
                 else -> null
             }
-            val replacements = request.iconOverrides
-                .mapKeys { (packageName, _) -> "$packageName.png".lowercase() }
+            // EMUI bazı paketleri `<pkg>.png`, bazıları `<pkg>.png.png` olarak
+            // yazar. Seçilen ikon her iki girdiye de uygulanmalı.
+            val replacements = linkedMapOf<String, Uri>()
+            request.iconOverrides.forEach { (key, uri) ->
+                val base = key.removeSuffix(".png").lowercase()
+                replacements["$base.png"] = uri
+                replacements["$base.png.png"] = uri
+            }
             val keepAllSourceIcons = request.iconPackageNames.isEmpty()
             val installedIconNames = request.iconPackageNames
                 .asSequence()
@@ -338,16 +512,27 @@ class HwtExporter(
                     while (entry != null) {
                         val path = entry.name.replace('\\', '/')
                         val normalized = path.lowercase()
-                        val preserved = keepAllSourceIcons || normalized in preservedNames ||
-                            normalized.startsWith("icon_background_") || normalized in installedIconNames
-                        if (!entry.isDirectory && preserved && normalized !in copied) {
-                            val replacement = frameBytesFor(normalized)?.let { bytes ->
-                                path to bytes
-                            } ?: replacements[normalized]?.let { uri ->
-                                path to transformer.iconPng(uri, frameMask)
-                            } ?: (path to source.readBytes())
-                            writeBytes(icons, replacement.first, replacement.second)
-                            copied += normalized
+                        if (entry.isDirectory) {
+                            if (normalized !in copied) {
+                                writeBytes(icons, path, ByteArray(0))
+                                copied += normalized
+                            }
+                        } else {
+                            val preserved = keepAllSourceIcons || normalized in preservedNames ||
+                                normalized.startsWith("icon_background_") || normalized in installedIconNames ||
+                                normalized in replacements
+                            if (preserved && normalized !in copied) {
+                                val originalBytes = source.readBytes()
+                                val replacementBytes = when {
+                                    normalized.startsWith("icon_background_") && frameStyle != null ->
+                                        transformer.iconBackgroundPng(frameStyle, request.iconFrameImage, originalBytes)
+                                    else -> frameBytesFor(normalized)
+                                } ?: replacements[normalized]?.let { uri ->
+                                    transformer.iconPng(uri, frameMask)
+                                } ?: originalBytes
+                                writeBytes(icons, path, replacementBytes)
+                                copied += normalized
+                            }
                         }
                         source.closeEntry()
                         entry = source.nextEntry
@@ -377,11 +562,10 @@ class HwtExporter(
                     copied += path
                 }
             }
-            request.iconOverrides.toSortedMap().forEach { (packageName, iconUri) ->
-                val path = "$packageName.png"
-                if (path.lowercase() !in copied) {
+            replacements.toSortedMap().forEach { (path, iconUri) ->
+                if (path !in copied) {
                     writeBytes(icons, path, transformer.iconPng(iconUri, frameMask))
-                    copied += path.lowercase()
+                    copied += path
                 }
             }
         }
@@ -410,23 +594,39 @@ class HwtExporter(
             (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte()) ||
             (bytes[2] == 0x07.toByte() && bytes[3] == 0x08.toByte()))
 
+    private fun buildFontSources(request: ExportRequest): Map<String, Uri> {
+        val result = linkedMapOf<String, Uri>()
+        val regular = request.regularFont ?: request.boldFont
+        val bold = request.boldFont ?: request.regularFont
+        regular?.let { uri ->
+            hwtFontSourcePaths(regularSelected = true, boldSelected = false).forEach { result[it] = uri }
+        }
+        bold?.let { uri ->
+            hwtFontSourcePaths(regularSelected = false, boldSelected = true).forEach { result[it] = uri }
+        }
+        return result
+    }
+
     /** Writes only font entries missing from the source archive, keeping their original position. */
     private fun writeMissingFonts(
         zip: ZipOutputStream,
         fontSources: Map<String, Uri>,
         copied: MutableSet<String>,
-    ) {
-        if (fontSources.isEmpty()) return
+    ): Int {
+        if (fontSources.isEmpty()) return 0
         if ("fonts/" !in copied) {
             writeBytes(zip, "fonts/", ByteArray(0))
             copied += "fonts/"
         }
+        var written = 0
         fontSources.forEach { (path, uri) ->
             if (path !in copied) {
                 writeFromUri(zip, path, uri)
                 copied += path
+                written++
             }
         }
+        return written
     }
 
     private fun writeFromUri(zip: ZipOutputStream, name: String, source: Uri) {
@@ -460,10 +660,11 @@ class HwtExporter(
         else -> 512 to 512
     }
 
-    private fun descriptionXml(request: ExportRequest): String {
-        val title = escapeXml(request.metadata.title.ifBlank { "Yeni HWT Tema" })
-        val author = escapeXml(request.metadata.author.ifBlank { "HWT Tema Yapıcı" })
-        val version = escapeXml(request.metadata.version.ifBlank { "12.0.0" })
+    /** Only used when a malformed source HWT has no description.xml at all. */
+    private fun fallbackDescriptionXml(request: ExportRequest): String {
+        val title = escapeHwtXml(request.metadata.title.ifBlank { "Yeni HWT Tema" })
+        val author = escapeHwtXml(request.metadata.author.ifBlank { "HWT Tema Yapıcı" })
+        val version = escapeHwtXml(request.metadata.version.ifBlank { "12.0.0" })
         return """<?xml version="1.0" encoding="UTF-8"?>
 <HwTheme>
     <title>$title</title>
@@ -477,13 +678,6 @@ class HwtExporter(
 </HwTheme>
 """
     }
-
-    private fun escapeXml(value: String): String = value
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-        .replace("'", "&apos;")
 
     private companion object {
         const val HUAWEI_LAUNCHER_ENTRY = "com.huawei.android.launcher"

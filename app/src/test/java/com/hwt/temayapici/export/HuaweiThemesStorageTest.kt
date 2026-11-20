@@ -1,9 +1,14 @@
 package com.hwt.temayapici.export
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class HuaweiThemesStorageTest {
     @Test
@@ -22,6 +27,42 @@ class HuaweiThemesStorageTest {
             )
         } finally {
             folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun onlyHwtShapedArchivesAreAcceptedAsSources() {
+        val folder = Files.createTempDirectory("hwt-usable").toFile()
+        val valid = File(folder, "valid.hwt")
+        val random = File(folder, "random.hwt")
+        val framework = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0)
+        try {
+            valid.writeZip(
+                "description.xml" to ByteArray(0),
+                "icons" to ByteArray(0),
+                "com.huawei.android.launcher" to ByteArray(0),
+                "framework-res" to framework,
+            )
+            random.writeText("this is not a zip")
+            assertTrue(HuaweiThemesStorage.isUsableHwt(valid))
+            assertFalse(HuaweiThemesStorage.isUsableHwt(random))
+            assertTrue(HuaweiThemesStorage.hasNonEmptyZipEntry(valid, "FRAMEWORK-RES"))
+            assertFalse(HuaweiThemesStorage.hasNonEmptyZipEntry(valid, "framework-res-hwext"))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    private fun File.writeZip(vararg entries: Pair<String, ByteArray>) {
+        ByteArrayOutputStream().use { bytes ->
+            ZipOutputStream(bytes).use { archive ->
+                entries.forEach { (name, data) ->
+                    archive.putNextEntry(ZipEntry(name))
+                    archive.write(data)
+                    archive.closeEntry()
+                }
+            }
+            writeBytes(bytes.toByteArray())
         }
     }
 }

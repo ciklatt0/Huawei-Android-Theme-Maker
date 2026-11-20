@@ -23,7 +23,12 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         val width = target.width
         val height = target.height
         target.recycle()
-        return replacementFor(source, width, height, targetPath)
+        val encoded = replacementFor(source, width, height, targetPath)
+        return if (targetPath.endsWith(".9.png", ignoreCase = true)) {
+            PngChunkPreserver.preserve(targetBytes, encoded)
+        } else {
+            encoded
+        }
     }
 
     /** Replaces an optional image even when the source HWT did not contain that resource. */
@@ -103,6 +108,28 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
             return encode(output, "icon_mask.png")
         } finally {
             output.recycle()
+        }
+    }
+
+    /** Scales the generated background to a secondary layer's native size. */
+    fun iconBackgroundPng(style: IconFrameStyle, customImage: Uri?, targetBytes: ByteArray): ByteArray {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(targetBytes, 0, targetBytes.size, options)
+        val width = options.outWidth.takeIf { it > 0 } ?: ICON_SIZE
+        val height = options.outHeight.takeIf { it > 0 } ?: ICON_SIZE
+        return iconBackgroundPng(style, customImage, width, height)
+    }
+
+    fun iconBackgroundPng(style: IconFrameStyle, customImage: Uri?, width: Int, height: Int): ByteArray {
+        val base = iconBackgroundPng(style, customImage)
+        if (width == ICON_SIZE && height == ICON_SIZE) return base
+        val decoded = BitmapFactory.decodeByteArray(base, 0, base.size) ?: return base
+        val scaled = Bitmap.createScaledBitmap(decoded, width, height, true)
+        return try {
+            encode(scaled, "icon_background_01.png")
+        } finally {
+            if (scaled !== decoded) scaled.recycle()
+            decoded.recycle()
         }
     }
 
@@ -366,7 +393,8 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
 
                 drawCornerImages(canvas, content, cornerImages)
                 if (isNinePatch) addNinePatchMarkers(canvas, target.width, target.height)
-                return encode(output, targetPath)
+                val encoded = encode(output, targetPath)
+                return if (isNinePatch) PngChunkPreserver.preserve(targetBytes, encoded) else encoded
             } finally {
                 output.recycle()
             }

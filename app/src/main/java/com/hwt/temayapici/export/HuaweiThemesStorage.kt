@@ -22,6 +22,7 @@ import com.hwt.temayapici.data.TemplateRepository
 /** Direct local access to the standard Huawei theme folder. */
 object HuaweiThemesStorage {
     private val REQUIRED_FRAMEWORKS = setOf("framework-res", "framework-res-hwext")
+    private const val LAUNCHER_ENTRY = "com.huawei.android.launcher"
 
     fun canRead(context: Context): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()
@@ -105,11 +106,20 @@ object HuaweiThemesStorage {
      * Themes directory.
      */
     fun findCurrentHwt(): File? {
-        return findHwtCandidates().maxWithOrNull(
-            compareBy<File> {
-                if (it.parentFile?.name.equals("Themes", ignoreCase = true)) 1 else 0
-            }.thenBy { it.lastModified() },
-        )
+        return findHwtCandidates()
+            .filter(::isUsableHwt)
+            .maxWithOrNull(
+                compareBy<File> {
+                    if (it.parentFile?.name.equals("Themes", ignoreCase = true)) 1 else 0
+                }.thenBy { it.lastModified() },
+            )
+    }
+
+    /** Rejects random/corrupt .hwt files before they are used as an edit source. */
+    internal fun isUsableHwt(file: File): Boolean {
+        if (!file.isFile || file.length() <= 64L || !file.name.endsWith(".hwt", ignoreCase = true)) return false
+        val names = outerEntryNames(file)
+        return "description.xml" in names && "icons" in names && LAUNCHER_ENTRY in names
     }
 
     /**
@@ -166,9 +176,33 @@ object HuaweiThemesStorage {
     }
 
     private fun findFrameworkSourceHwt(excluding: File): File? = findHwtCandidates()
+        .filter(::isUsableHwt)
         .filterNot { it.absolutePath.equals(excluding.absolutePath, ignoreCase = true) }
-        .filter { REQUIRED_FRAMEWORKS.all { required -> required in outerEntryNames(it) } }
+        .filter { candidate ->
+            val names = outerEntryNames(candidate)
+            REQUIRED_FRAMEWORKS.all { required -> required in names && hasNonEmptyZipEntry(candidate, required) }
+        }
         .maxByOrNull(File::lastModified)
+
+    internal fun hasNonEmptyZipEntry(file: File, entryName: String): Boolean = runCatching {
+        FileInputStream(file).use { input ->
+            ZipInputStream(input).use { archive ->
+                var entry = archive.nextEntry
+                var found = false
+                while (entry != null && !found) {
+                    if (!entry.isDirectory &&
+                        TemplateRepository.normalizeHwtEntryName(entry.name).equals(entryName, ignoreCase = true)
+                    ) {
+                        val bytes = archive.readBytes()
+                        found = bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte()
+                    }
+                    archive.closeEntry()
+                    entry = archive.nextEntry
+                }
+                found
+            }
+        }
+    }.getOrDefault(false)
 
     private fun outerEntryNames(file: File): Set<String> = runCatching {
         FileInputStream(file).use { input ->
@@ -176,7 +210,9 @@ object HuaweiThemesStorage {
                 buildSet {
                     var entry = archive.nextEntry
                     while (entry != null) {
-                        if (!entry.isDirectory) add(TemplateRepository.normalizeHwtEntryName(entry.name))
+                        if (!entry.isDirectory) {
+                            add(TemplateRepository.normalizeHwtEntryName(entry.name).lowercase())
+                        }
                         archive.closeEntry()
                         entry = archive.nextEntry
                     }
@@ -199,9 +235,16 @@ object HuaweiThemesStorage {
             .flatMap { root ->
                 runCatching {
                     root.walkTopDown()
-                        .onEnter { directory -> directory.name !in setOf("Android", ".thumbnails", "cache") }
+                        .onEnter { directory ->
+                            !directory.name.equals("Android", ignoreCase = true) &&
+                                !directory.name.equals(".thumbnails", ignoreCase = true) &&
+                                !directory.name.equals("cache", ignoreCase = true)
+                        }
                         .maxDepth(4)
-                        .filter { it.isFile && it.extension.equals("hwt", ignoreCase = true) }
+                        .filter {
+                            it.isFile && it.extension.equals("hwt", ignoreCase = true) &&
+                                !it.name.endsWith(".partial", ignoreCase = true)
+                        }
                         .asSequence()
                 }.getOrDefault(emptySequence())
             }

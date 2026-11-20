@@ -54,6 +54,7 @@ class TemplateRepository private constructor(
 
             val files = linkedMapOf<String, File>()
             val components = mutableListOf<TemplateComponent>()
+            val seenComponentNames = mutableSetOf<String>()
             FileInputStream(source).use { input ->
                 ZipInputStream(input).use { archive ->
                     var entry = archive.nextEntry
@@ -63,15 +64,22 @@ class TemplateRepository private constructor(
                             val bytes = archive.readBytes()
                             if (isZipData(bytes)) {
                                 val componentName = normalizeHwtEntryName(entry.name)
-                                val componentFile = componentDirectory.resolve("component-$ordinal.bin")
-                                componentFile.outputStream().use { it.write(bytes) }
-                                files[componentName] = componentFile
-                                components += TemplateComponent(
-                                    assetFileName = componentFile.name,
-                                    hwtEntryName = componentName,
-                                    isFramework = componentName == FRAMEWORK_RES || componentName == FRAMEWORK_RES_HWEXT,
-                                )
-                                ordinal++
+                                val dedupeKey = componentName.lowercase()
+                                // Bazı HWT'ler aynı paketi iki kez veya yanına
+                                // yedek .hwt dosyası koyar. İlk geçerli girdi kazanır.
+                                if (dedupeKey !in seenComponentNames) {
+                                    seenComponentNames += dedupeKey
+                                    val componentFile = componentDirectory.resolve("component-$ordinal.bin")
+                                    componentFile.outputStream().use { it.write(bytes) }
+                                    files[componentName] = componentFile
+                                    components += TemplateComponent(
+                                        assetFileName = componentFile.name,
+                                        hwtEntryName = componentName,
+                                        isFramework = componentName.equals(FRAMEWORK_RES, ignoreCase = true) ||
+                                            componentName.equals(FRAMEWORK_RES_HWEXT, ignoreCase = true),
+                                    )
+                                    ordinal++
+                                }
                             }
                         }
                         archive.closeEntry()
@@ -90,7 +98,7 @@ class TemplateRepository private constructor(
             )
         }
 
-        private fun isPackageEntry(name: String): Boolean {
+        internal fun isPackageEntry(name: String): Boolean {
             val normalized = name.trim().replace('\\', '/')
             if (normalized.isBlank() || normalized == "description.xml" ||
                 normalized.equals("icons", ignoreCase = true) ||
@@ -99,6 +107,13 @@ class TemplateRepository private constructor(
                 normalized.startsWith("wallpaper/", ignoreCase = true) ||
                 normalized.startsWith("unlock/", ignoreCase = true) ||
                 normalized.startsWith("fonts/", ignoreCase = true)
+            ) return false
+            // Gerçek paketler HWT kökündedir. Alt klasördeki/yedek arşivler
+            // (Spring.hwt içindeki “Yeni klasör (4).hwt” gibi) bileşen sanılmamalı.
+            if (normalized.contains('/') || normalized.startsWith(".")) return false
+            if (normalized.endsWith(".hwt", ignoreCase = true) ||
+                normalized.endsWith(".mtz", ignoreCase = true) ||
+                normalized.endsWith(".partial", ignoreCase = true)
             ) return false
             // HWT component entries are ZIP data even when their outer name has no extension.
             return true

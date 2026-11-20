@@ -45,4 +45,16 @@ class ThemeXmlTest {
         assertTrue(updated.contains("#111111"))
         assertFalse(updated.contains("#222222"))
     }
+
+    @Test
+    fun individualColorBeatsPopupGroupOverride() {
+        val xml = """<resources><color name="popup_background_color">#111111</color></resources>"""
+        val updated = ThemeXml.apply(
+            xml = xml,
+            individualOverrides = mapOf("popup_background_color" to "#AAAAAA"),
+            popupOverrides = mapOf(PopupColorGroup.SURFACE to "#BBBBBB"),
+        )
+        assertTrue(updated.contains("popup_background_color\">#AAAAAA"))
+        assertFalse(updated.contains("#BBBBBB"))
+    }
 }
