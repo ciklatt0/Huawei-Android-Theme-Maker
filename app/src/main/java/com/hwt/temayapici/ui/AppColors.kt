@@ -17,14 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,25 +38,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hwt.temayapici.editor.EditorState
 import com.hwt.temayapici.editor.appTitle
 import com.hwt.temayapici.editor.applicationIconBitmap
 import com.hwt.temayapici.editor.selectedWallpaperBitmap
 import com.hwt.temayapici.model.AppThemeInfo
 import com.hwt.temayapici.model.PopupImageTarget
+import com.hwt.temayapici.ui.common.ColorPickerDialog
 import com.hwt.temayapici.ui.common.HexColorField
 import com.hwt.temayapici.util.SYSTEM_UI_COMPONENT
 import com.hwt.temayapici.util.appBackgroundKey
 import com.hwt.temayapici.util.colorOverrideKey
+import com.hwt.temayapici.util.isValidHexColor
 import com.hwt.temayapici.util.popupImageKey
 
 @Composable
 fun AppColorList(apps: List<AppThemeInfo>, onSelect: (AppThemeInfo) -> Unit) {
     val context = LocalContext.current
     var filter by remember { mutableStateOf("") }
-    OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text("Paket ara") })
+    OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), label = { Text("Uygulama ara") })
     Spacer(Modifier.height(8.dp))
-    Text("Düzenlenebilir renk, arka plan veya kutucuk kaynağı içeren ${apps.size} paket listelenir.")
+    Text("Uygulamaları seçerek tek fotoğraf ve tek renk ayarlayabilirsin.")
+    Spacer(Modifier.height(8.dp))
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(
             apps.filter {
@@ -71,23 +74,21 @@ fun AppColorList(apps: List<AppThemeInfo>, onSelect: (AppThemeInfo) -> Unit) {
             }
             Card(modifier = Modifier.fillMaxWidth().clickable { onSelect(app) }) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(bitmap = icon, size = 40.dp)
+                    AppIcon(bitmap = icon, size = 44.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(appTitle(app), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${app.colors.size} renk kaynağı" +
-                                if (app.backgroundResources.isNotEmpty()) {
-                                    if (app.component.hwtEntryName == SYSTEM_UI_COMPONENT) {
-                                        " · ${app.backgroundResources.size} SystemUI görseli"
-                                    } else {
-                                        " · ${app.backgroundResources.size} arka plan"
-                                    }
-                                } else "",
+                            listOfNotNull(
+                                if (app.backgroundResources.isNotEmpty()) "${app.backgroundResources.size} arka plan" else null,
+                                if (app.colors.isNotEmpty()) "renkler" else null,
+                                if (app.component.hwtEntryName == SYSTEM_UI_COMPONENT) "sistem" else null,
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -105,16 +106,38 @@ fun AppColorEditor(
     chooseAllBackgrounds: (AppThemeInfo) -> Unit,
 ) {
     val context = LocalContext.current
+    var advanced by remember { mutableStateOf(false) }
+    var colorPickerOpen by remember { mutableStateOf(false) }
+    var draftColor by remember(app.component.hwtEntryName) {
+        mutableStateOf(app.colors.firstOrNull()?.value ?: "#FFFFFF")
+    }
+
     val appIcon = remember(app.component.hwtEntryName) {
         applicationIconBitmap(context, app.component.hwtEntryName)
     }
-    val selectedBackgrounds = app.backgroundResources.count { resourcePath ->
-        state.appBackgroundOverrides.containsKey(
-            appBackgroundKey(app.component.hwtEntryName, resourcePath),
+    val photoUri = app.backgroundResources.firstNotNullOfOrNull { resourcePath ->
+        state.appBackgroundOverrides[appBackgroundKey(app.component.hwtEntryName, resourcePath)]
+    }
+    val appliedColorCount = app.colors.count { color ->
+        state.appColorOverrides.containsKey(
+            colorOverrideKey(app.component.hwtEntryName, color.xmlPath, color.name),
         )
     }
-    val isSystemUi = app.component.hwtEntryName == SYSTEM_UI_COMPONENT
-    OutlinedButton(onClick = onBack) { Text("Paket listesine dön") }
+
+    fun applyColor(color: String) {
+        if (!isValidHexColor(color)) return
+        app.colors.forEach { colorItem ->
+            state.appColorOverrides[colorOverrideKey(app.component.hwtEntryName, colorItem.xmlPath, colorItem.name)] = color
+        }
+    }
+
+    fun resetColors() {
+        app.colors.forEach { colorItem ->
+            state.appColorOverrides.remove(colorOverrideKey(app.component.hwtEntryName, colorItem.xmlPath, colorItem.name))
+        }
+    }
+
+    OutlinedButton(onClick = onBack) { Text("← Uygulamalar") }
     Spacer(Modifier.height(8.dp))
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -123,125 +146,171 @@ fun AppColorEditor(
             Column(Modifier.weight(1f)) {
                 Text(appTitle(app), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (app.backgroundResources.isEmpty()) {
-                        "Bu pakette değiştirilebilir arka plan yok"
-                    } else {
-                        "${app.backgroundResources.size} arka plan kaynağı · $selectedBackgrounds fotoğraf eklendi"
-                    },
+                    "Fotoğraf ve renk seçimi bu uygulamaya uygulanır.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
-    Spacer(Modifier.height(8.dp))
-    Text("Renkler bu paketteki tüm theme.xml / theme_values.xml kaynaklarına uygulanır.")
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Spacer(Modifier.height(10.dp))
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (app.backgroundResources.isNotEmpty()) {
-            item(key = "background-title") {
-                Text(
-                    if (isSystemUi) "SystemUI düzenlenebilir görselleri" else "Arka plan görselleri",
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            item(key = "background-help") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (isSystemUi) {
-                            "Hızlı ayarlar, parlaklık, ses ve medya gibi pop-up olmayan SystemUI drawable kaynakları burada değiştirilebilir."
-                        } else {
-                            "Her arka plan kaynağına ayrı fotoğraf seçebilir veya tek fotoğrafı tümüne uygulayabilirsiniz."
-                        },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { chooseAllBackgrounds(app) }) {
-                            Text("Tek fotoğrafı tümüne uygula")
+            item(key = "photo") {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Arka plan fotoğrafı", fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BackgroundPhoto(photoUri)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (photoUri != null) "Fotoğraf eklendi" else "Henüz fotoğraf yok",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    "Seçtiğin fotoğraf bu uygulamanın tüm arka planlarına koyulur.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        if (selectedBackgrounds > 0) {
-                            OutlinedButton(onClick = {
-                                app.backgroundResources.forEach { resourcePath ->
-                                    state.appBackgroundOverrides.remove(
-                                        appBackgroundKey(app.component.hwtEntryName, resourcePath),
-                                    )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { chooseAllBackgrounds(app) }) {
+                                Text(if (photoUri != null) "Değiştir" else "Fotoğraf seç")
+                            }
+                            if (photoUri != null) {
+                                OutlinedButton(onClick = {
+                                    app.backgroundResources.forEach { resourcePath ->
+                                        state.appBackgroundOverrides.remove(
+                                            appBackgroundKey(app.component.hwtEntryName, resourcePath),
+                                        )
+                                    }
+                                }) {
+                                    Text("Kaldır")
                                 }
-                            }) {
-                                Text("Tümünü kaldır")
                             }
                         }
                     }
                 }
             }
-            items(app.backgroundResources, key = { "background-$it" }) { resourcePath ->
-                val key = appBackgroundKey(app.component.hwtEntryName, resourcePath)
-                val photoUri = state.appBackgroundOverrides[key]
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BackgroundPhoto(photoUri)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                resourcePath,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Text(
-                                if (photoUri != null) "Fotoğraf eklendi" else "Fotoğraf seçilmedi",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (photoUri != null) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                        OutlinedButton(onClick = { chooseBackground(app, resourcePath) }) {
-                            Text(if (photoUri != null) "Değiştir" else "Fotoğraf seç")
-                        }
-                        if (photoUri != null) {
-                            Spacer(Modifier.width(6.dp))
-                            OutlinedButton(onClick = { state.appBackgroundOverrides.remove(key) }) {
-                                Text("Kaldır")
-                            }
-                        }
-                    }
-                }
-            }
-            item(key = "color-title") { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
         }
-        if (popupTargets.isNotEmpty()) {
-            item(key = "popup-title") {
-                Text("Kutucuklar", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-            }
-            items(popupTargets, key = { target -> "popup-${popupImageKey(target.componentEntryName, target.resourcePath)}" }) { target ->
+
+        if (app.colors.isNotEmpty()) {
+            item(key = "color") {
                 Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Renk", fontWeight = FontWeight.SemiBold)
                         Text(
-                            target.resourcePath,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            "Tek renk seç, hepsine uygula. ${app.colors.size} ayrı renk girmen gerekmez.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedButton(onClick = { editPopup(target) }) {
-                            Text("Düzenle")
+                        HexColorField(
+                            value = draftColor,
+                            onValueChange = { draftColor = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Uygulama rengi") },
+                        )
+                        if (!isValidHexColor(draftColor)) {
+                            Text("Geçerli bir hex renk gir (örn. #3B82F6)", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { colorPickerOpen = true }) { Text("Palet") }
+                            OutlinedButton(onClick = { applyColor(draftColor) }, enabled = isValidHexColor(draftColor)) {
+                                Text("Uygula")
+                            }
+                            if (appliedColorCount > 0) {
+                                OutlinedButton(onClick = { resetColors() }) { Text("Varsayılana dön") }
+                            }
+                        }
+                        Text(
+                            if (appliedColorCount > 0) "$appliedColorCount renk değiştirildi" else "Henüz renk değiştirilmedi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (popupTargets.isNotEmpty()) {
+            item(key = "popup") {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Kutucuklar", fontWeight = FontWeight.SemiBold)
+                        popupTargets.forEach { target ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    target.resourcePath.substringAfterLast('/'),
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                TextButton(onClick = { editPopup(target) }) { Text("Düzenle") }
+                            }
                         }
                     }
                 }
             }
-            item(key = "popup-divider") { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
         }
-        itemsIndexed(app.colors, key = { index, color -> "${color.name}#$index" }) { _, color ->
-            val key = colorOverrideKey(app.component.hwtEntryName, color.xmlPath, color.name)
-            HexColorField(
-                value = state.appColorOverrides[key] ?: color.value,
-                onValueChange = { state.appColorOverrides[key] = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(color.name) },
-                supportingText = { Text("${color.xmlPath} · Özgün: ${color.value}") },
-                singleLine = true,
-            )
+
+        item(key = "advanced-toggle") {
+            TextButton(onClick = { advanced = !advanced }) {
+                Text(if (advanced) "Gelişmişi gizle" else "Gelişmiş ayarlar")
+            }
         }
+
+        if (advanced) {
+            if (app.backgroundResources.isNotEmpty()) {
+                item(key = "advanced-photo-title") {
+                    Text("Arka plan kaynakları", fontWeight = FontWeight.SemiBold)
+                }
+                items(app.backgroundResources, key = { "advanced-bg-$it" }) { resourcePath ->
+                    val key = appBackgroundKey(app.component.hwtEntryName, resourcePath)
+                    val uri = state.appBackgroundOverrides[key]
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BackgroundPhoto(uri)
+                            Spacer(Modifier.width(12.dp))
+                            Text(resourcePath, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            OutlinedButton(onClick = { chooseBackground(app, resourcePath) }) { Text("Seç") }
+                            if (uri != null) {
+                                TextButton(onClick = { state.appBackgroundOverrides.remove(key) }) { Text("Kaldır") }
+                            }
+                        }
+                    }
+                }
+            }
+            if (app.colors.isNotEmpty()) {
+                item(key = "advanced-color-title") {
+                    Text("Tek tek renkler", fontWeight = FontWeight.SemiBold)
+                }
+                items(app.colors.count(), key = { "advanced-color-$it" }) { index ->
+                    val color = app.colors[index]
+                    val key = colorOverrideKey(app.component.hwtEntryName, color.xmlPath, color.name)
+                    HexColorField(
+                        value = state.appColorOverrides[key] ?: color.value,
+                        onValueChange = { state.appColorOverrides[key] = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(color.name) },
+                        supportingText = { Text("${color.xmlPath} · Özgün: ${color.value}") },
+                        singleLine = true,
+                    )
+                }
+            }
+        }
+
+        item(key = "bottom-space") { Spacer(Modifier.height(24.dp)) }
+    }
+
+    if (colorPickerOpen) {
+        ColorPickerDialog(
+            initialValue = draftColor,
+            onValueSelected = { draftColor = it },
+            onDismiss = { colorPickerOpen = false },
+        )
     }
 }
 

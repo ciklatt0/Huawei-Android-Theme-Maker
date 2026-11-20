@@ -302,13 +302,17 @@ class MtzExporter(
      * (Fallback) dosyalarına dokunulmaz.
      */
     private fun createFontReplacements(request: ExportRequest): Map<String, ByteArray> {
-        val fontUri = request.regularFont ?: request.boldFont ?: return emptyMap()
-        val bytes = readUriBytes(fontUri)
-        require(bytes.isNotEmpty()) { "Yazı tipi dosyası okunamadı." }
+        val regular = request.regularFont ?: request.boldFont ?: return emptyMap()
+        val bold = request.boldFont ?: regular
+        val regularBytes = readUriBytes(regular)
+        val boldBytes = if (bold === regular) regularBytes else readUriBytes(bold)
+        require(regularBytes.isNotEmpty() && boldBytes.isNotEmpty()) { "Yazı tipi dosyası okunamadı." }
         return mapOf(
-            "fonts/Roboto-Regular.ttf" to bytes,
-            "fonts/DroidSans.ttf" to bytes,
-            "fonts/Arial.ttf" to bytes,
+            "fonts/Roboto-Regular.ttf" to regularBytes,
+            "fonts/DroidSans.ttf" to regularBytes,
+            "fonts/Arial.ttf" to regularBytes,
+            "fonts/Roboto-Bold.ttf" to boldBytes,
+            "fonts/DroidSans-Bold.ttf" to boldBytes,
         )
     }
 

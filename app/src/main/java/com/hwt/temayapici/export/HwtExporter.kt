@@ -33,12 +33,28 @@ class HwtExporter(
         }
         output.buffered().use { stream ->
             ZipOutputStream(stream).use { hwt ->
-                writeBytes(hwt, "description.xml", descriptionXml(request).toByteArray(Charsets.UTF_8))
+                val descriptionBytes = descriptionXml(request).toByteArray(Charsets.UTF_8)
                 val changedComponents = components.filter { component -> requiresRewrite(component, request) }
                 val replacements = linkedMapOf<String, ByteArray>()
                 changedComponents.forEach { component ->
                     replacements[component.hwtEntryName] = rewriteComponent(component, request)
                 }
+
+                // Font dosyaları görseller gibi kaynak HWT'deki yerinde yazılmalı.
+                // Sona eklenen fonts/ girdilerini EMUI okumuyor; kaynakta yoksa
+                // description.xml'in hemen önüne yerleştiriyoruz.
+                val fontSources = linkedMapOf<String, Uri>()
+                (request.regularFont ?: request.boldFont)?.let { font ->
+                    listOf("fonts/Roboto-Regular.ttf", "fonts/DroidSans.ttf")
+                        .forEach { fontSources[it] = font }
+                }
+                (request.boldFont ?: request.regularFont)?.let { font ->
+                    listOf("fonts/Roboto-Bold.ttf", "fonts/DroidSans-Bold.ttf")
+                        .forEach { fontSources[it] = font }
+                }
+                val copiedFontPaths = linkedSetOf<String>()
+                var wroteDescription = false
+
                 // MIUI'de olduğu gibi EMUI de `icons` arşivini kaynak HWT'deki
                 // konumunda bekler. Değiştirilmiş arşivi en sona eklemek ZIP'ı
                 // geçerli kılsa bile launcher eski girdiyi okumaya devam eder.
@@ -66,21 +82,46 @@ class HwtExporter(
                             if (outputName == FRAMEWORK_HWEXT_ENTRY) hasFrameworkHwext = true
                             val replacement = replacements.remove(outputName)
                             val isIcons = outputName.equals("icons", ignoreCase = true)
-                            val shouldSkip = outputName == "description.xml" ||
+                            val isDescription = outputName.equals("description.xml", ignoreCase = true)
+                            val isFonts = outputName.equals("fonts/", ignoreCase = true) ||
+                                outputName.startsWith("fonts/", ignoreCase = true)
+                            val skipWallpaper =
                                 (request.homeWallpaper != null && name.startsWith("wallpaper/home_wallpaper_0.")) ||
-                                (request.lockWallpaper != null && name.startsWith("wallpaper/unlock_wallpaper_0."))
-                            if (isIcons && iconReplacement != null) {
-                                baseArchive.readBytes()
-                                writeBytes(hwt, outputName, iconReplacement)
-                                wroteIcons = true
-                            } else if (!shouldSkip) {
-                                writeBytes(hwt, outputName, replacement ?: baseArchive.readBytes())
-                                if (replacement != null) {
-                                    completed++
-                                    onProgress(completed, changedComponents.size)
+                                    (request.lockWallpaper != null && name.startsWith("wallpaper/unlock_wallpaper_0."))
+                            when {
+                                isDescription -> {
+                                    baseArchive.readBytes()
+                                    writeMissingFonts(hwt, fontSources, copiedFontPaths)
+                                    writeBytes(hwt, outputName, descriptionBytes)
+                                    wroteDescription = true
                                 }
-                            } else if (!entry.isDirectory) {
-                                baseArchive.readBytes()
+
+                                isIcons && iconReplacement != null -> {
+                                    baseArchive.readBytes()
+                                    writeBytes(hwt, outputName, iconReplacement)
+                                    wroteIcons = true
+                                }
+
+                                isFonts -> {
+                                    val normalized = outputName.lowercase()
+                                    val font = fontSources[normalized]
+                                    if (font != null && normalized !in copiedFontPaths) {
+                                        writeFromUri(hwt, outputName, font)
+                                    } else {
+                                        writeBytes(hwt, outputName, if (entry.isDirectory) ByteArray(0) else baseArchive.readBytes())
+                                    }
+                                    copiedFontPaths += normalized
+                                }
+
+                                !skipWallpaper -> {
+                                    writeBytes(hwt, outputName, replacement ?: baseArchive.readBytes())
+                                    if (replacement != null) {
+                                        completed++
+                                        onProgress(completed, changedComponents.size)
+                                    }
+                                }
+
+                                !entry.isDirectory -> baseArchive.readBytes()
                             }
                             baseArchive.closeEntry()
                             entry = baseArchive.nextEntry
@@ -102,13 +143,14 @@ class HwtExporter(
                 if (iconReplacement != null && !wroteIcons) {
                     writeBytes(hwt, "icons", iconReplacement)
                 }
-                writeFonts(hwt, request)
+                writeMissingFonts(hwt, fontSources, copiedFontPaths)
                 request.homeWallpaper?.let { wallpaper ->
                     writeFromUri(hwt, "wallpaper/home_wallpaper_0.${extensionFor(wallpaper, "png")}", wallpaper)
                 }
                 request.lockWallpaper?.let { wallpaper ->
                     writeFromUri(hwt, "wallpaper/unlock_wallpaper_0.${extensionFor(wallpaper, "jpg")}", wallpaper)
                 }
+                if (!wroteDescription) writeBytes(hwt, "description.xml", descriptionBytes)
             }
         }
     }
@@ -335,17 +377,22 @@ class HwtExporter(
             (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte()) ||
             (bytes[2] == 0x07.toByte() && bytes[3] == 0x08.toByte()))
 
-    /** EMUI 10/11 font packages use these four familiar names. Missing weight falls back to the chosen other weight. */
-    private fun writeFonts(hwt: ZipOutputStream, request: ExportRequest) {
-        val regular = request.regularFont ?: request.boldFont
-        val bold = request.boldFont ?: request.regularFont
-        regular?.let { font ->
-            writeFromUri(hwt, "fonts/Roboto-Regular.ttf", font)
-            writeFromUri(hwt, "fonts/DroidSans.ttf", font)
+    /** Writes only font entries missing from the source archive, keeping their original position. */
+    private fun writeMissingFonts(
+        zip: ZipOutputStream,
+        fontSources: Map<String, Uri>,
+        copied: MutableSet<String>,
+    ) {
+        if (fontSources.isEmpty()) return
+        if ("fonts/" !in copied) {
+            writeBytes(zip, "fonts/", ByteArray(0))
+            copied += "fonts/"
         }
-        bold?.let { font ->
-            writeFromUri(hwt, "fonts/Roboto-Bold.ttf", font)
-            writeFromUri(hwt, "fonts/DroidSans-Bold.ttf", font)
+        fontSources.forEach { (path, uri) ->
+            if (path !in copied) {
+                writeFromUri(zip, path, uri)
+                copied += path
+            }
         }
     }
 
