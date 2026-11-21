@@ -623,7 +623,7 @@ class HwtExporter(
                 null
             }
             val frameBorder = backingShape?.let {
-                transformer.iconBorderPng(it, request.iconFrameColor, drawOutline = true)
+                transformer.iconBorderPng(it, request.iconFrameColor, drawOutline = request.iconFrameOutline)
             }
             val blankBorder = if (frameStyle != null && backingShape == null) {
                 transformer.iconBorderPng(IconFrameStyle.NONE, request.iconFrameColor, false)
