@@ -80,6 +80,7 @@ fun IconsPage(
     onFrameOutlineChange: (Boolean) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var showFrameSettings by remember { mutableStateOf(false) }
     val visibleSlots = state.launcherSlots.filter { slot ->
         query.isBlank() || slot.label.contains(query, ignoreCase = true) || slot.packageName.contains(query, ignoreCase = true)
     }
@@ -92,23 +93,30 @@ fun IconsPage(
         }
         item {
             Text(
-                "Mevcut uygulama ikonunu koruyabilir veya ${brand.shortFormatName} için yeni bir PNG seçebilirsiniz. Hazır tema ikonu kullanılmaz.",
+                "Mevcut uygulama ikonunu koruyabilir veya ${brand.shortFormatName} için yeni bir PNG seçebilirsiniz. Varsayılan olarak çerçeve/maske eklenmez; seçtiğiniz resim olduğu gibi yazılır.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         item {
-            IconFrameEditor(
-                brand = brand,
-                style = state.iconFrameStyle,
-                customImage = state.iconFrameImage,
-                frameColor = state.iconFrameColor,
-                drawOutline = iconFrameOutline,
-                chooseCustomImage = chooseFrame,
-                onStyleChange = onFrameStyleChange,
-                onColorChange = onFrameColorChange,
-                onOutlineChange = onFrameOutlineChange,
-            )
+            TextButton(onClick = { showFrameSettings = !showFrameSettings }) {
+                Text(if (showFrameSettings) "Gelişmiş ikon ayarlarını gizle" else "Gelişmiş ikon ayarları (şekil / çerçeve)")
+            }
+        }
+        if (showFrameSettings) {
+            item {
+                IconFrameEditor(
+                    brand = brand,
+                    style = state.iconFrameStyle,
+                    customImage = state.iconFrameImage,
+                    frameColor = state.iconFrameColor,
+                    drawOutline = iconFrameOutline,
+                    chooseCustomImage = chooseFrame,
+                    onStyleChange = onFrameStyleChange,
+                    onColorChange = onFrameColorChange,
+                    onOutlineChange = onFrameOutlineChange,
+                )
+            }
         }
         item {
             IconPhonePreview(
@@ -171,7 +179,7 @@ fun IconFrameEditor(
             Text(
                 when {
                     style == IconFrameStyle.NONE ->
-                        "\"Yok\" seçili: dışa aktarılan temada maske, arka plan ve çerçeve katmanları nötrlenir."
+                        "\"Yok\" varsayılandır: maske, arka plan ve çerçeve katmanları nötrlenir; seçtiğin PNG ham görsel olarak yazılır."
 
                     brand == ThemeBrand.HUAWEI ->
                         "Şekil; maskayı ve arka planı değiştirir. Çerçeve kapalıyken ikonun üzerine çizgi eklenmez."
@@ -228,8 +236,8 @@ fun IconFrameEditor(
                 }
             }
             listOf(
-                null to "Kaynak",
                 IconFrameStyle.NONE to IconFrameStyle.NONE.title,
+                null to "Kaynak şekli",
                 IconFrameStyle.SQUARE to IconFrameStyle.SQUARE.title,
                 IconFrameStyle.ROUNDED to IconFrameStyle.ROUNDED.title,
                 IconFrameStyle.CIRCLE to IconFrameStyle.CIRCLE.title,

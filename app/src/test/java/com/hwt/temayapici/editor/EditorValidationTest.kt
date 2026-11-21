@@ -16,6 +16,16 @@ class EditorValidationTest {
     }
 
     @Test
+    fun iconsAreFramelessByDefault() {
+        val state = EditorState()
+        assertEquals(IconFrameStyle.NONE, state.iconFrameStyle)
+        assertEquals(IconFrameStyle.NONE, state.asExportRequest().iconFrameStyle)
+        state.iconFrameStyle = IconFrameStyle.CIRCLE
+        state.clearPackageEdits()
+        assertEquals(IconFrameStyle.NONE, state.iconFrameStyle)
+    }
+
+    @Test
     fun clearingEditsAlsoClearsStaleFailure() {
         val state = EditorState()
         state.failure = "eski hata"

@@ -42,7 +42,8 @@ class EditorState {
     var lockWallpaper by mutableStateOf<Uri?>(null)
     var regularFont by mutableStateOf<Uri?>(null)
     var boldFont by mutableStateOf<Uri?>(null)
-    var iconFrameStyle by mutableStateOf<IconFrameStyle?>(null)
+    // Varsayılan "Yok": maske/arka plan/çerçeve eklenmez, seçilen PNG ham görsel olarak yazılır.
+    var iconFrameStyle by mutableStateOf<IconFrameStyle?>(IconFrameStyle.NONE)
     var iconFrameImage by mutableStateOf<Uri?>(null)
     var iconFrameColor by mutableStateOf("#00000000")
     var iconFrameOutline by mutableStateOf(false)
@@ -69,7 +70,7 @@ class EditorState {
         popupDecorations.clear()
         popupCornerImages.clear()
         iconOverrides.clear()
-        iconFrameStyle = null
+        iconFrameStyle = IconFrameStyle.NONE
         iconFrameImage = null
         iconFrameColor = "#00000000"
         iconFrameOutline = false
