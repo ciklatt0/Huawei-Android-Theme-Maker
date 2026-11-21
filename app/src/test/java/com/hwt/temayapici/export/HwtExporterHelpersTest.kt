@@ -79,6 +79,7 @@ class HwtExporterHelpersTest {
             title = "Benim & Temam",
             author = "Kanka",
             version = "12.0.0",
+            fontName = null,
         )
         assertTrue(patched.contains("<title>Benim &amp; Temam</title>"))
         assertTrue(patched.contains("<title-cn>Benim &amp; Temam</title-cn>"))
@@ -91,12 +92,32 @@ class HwtExporterHelpersTest {
     }
 
     @Test
+    fun descriptionPatchUpdatesFontTag() {
+        val source = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <HwTheme>
+                <title>Spring</title>
+                <font>Default</font>
+            </HwTheme>
+        """.trimIndent()
+        val patched = patchHwtDescriptionXml(
+            original = source,
+            title = null,
+            author = null,
+            version = null,
+            fontName = "Roboto-Regular",
+        )
+        assertTrue(patched.contains("<font>Roboto-Regular</font>"))
+    }
+
+    @Test
     fun descriptionPatchCanInsertMissingTags() {
         val patched = patchHwtDescriptionXml(
             original = """<HwTheme><screen>FHD</screen></HwTheme>""",
             title = "Yeni",
             author = null,
             version = "1.0",
+            fontName = null,
         )
         assertTrue(patched.contains("<title>Yeni</title>"))
         assertTrue(patched.contains("<version>1.0</version>"))

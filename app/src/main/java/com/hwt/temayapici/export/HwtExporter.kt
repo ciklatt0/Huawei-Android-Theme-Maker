@@ -114,6 +114,7 @@ internal fun patchHwtDescriptionXml(
     title: String?,
     author: String?,
     version: String?,
+    fontName: String?,
 ): String {
     var result = original
     fun replaceTag(tag: String, value: String?) {
@@ -133,6 +134,7 @@ internal fun patchHwtDescriptionXml(
     replaceTag("author", author)
     replaceTag("designer", author)
     replaceTag("version", version)
+    replaceTag("font", fontName)
     return result
 }
 
@@ -259,11 +261,32 @@ class HwtExporter(
                                             baseArchive.readBytes()
                                         } else {
                                             val original = baseArchive.readBytes()
+                                            // Seçilen font varsa description.xml'deki <font> tag'ini de güncelle;
+                                            // EMUI buna göre sistem fontunu / HWT içindeki fontu seçer.
+                                            val fontName = request.regularFont?.let { uri ->
+                                                contentResolver.query(
+                                                    uri,
+                                                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                                                    null,
+                                                    null,
+                                                    null,
+                                                )?.use { cursor ->
+                                                    if (cursor.moveToFirst()) {
+                                                        val name = cursor.getString(
+                                                            cursor.getColumnIndexOrThrow(
+                                                                android.provider.OpenableColumns.DISPLAY_NAME
+                                                            ),
+                                                        )
+                                                        name.removeSuffix(".ttf").removeSuffix(".otf")
+                                                    } else null
+                                                } ?: null
+                                            } ?: null
                                             fallbackDescription = patchHwtDescriptionXml(
                                                 original = original.toString(Charsets.UTF_8),
                                                 title = request.metadata.title,
                                                 author = request.metadata.author,
                                                 version = request.metadata.version,
+                                                fontName = fontName,
                                             ).toByteArray(Charsets.UTF_8)
                                             writeMissingFonts(
                                                 writeEntry = { name, bytes -> writeHwt(name, bytes) },
@@ -615,7 +638,8 @@ class HwtExporter(
             val frameStyle = request.iconFrameStyle
             val backingShape = iconBackingShape(frameStyle, request.iconFrameOutline)
             // Şekil her zaman maskeden gelir; kart ve çizgi ayrı, varsayılan olarak kapalı.
-            val frameMask = frameStyle?.let { transformer.iconMaskPng(it, request.iconFrameImage) }
+            // icon_mask.png her zaman yazılmalı; EMUI bunu olmadan ikonu normalize edemiyor.
+            val frameMask = transformer.iconMaskPng(frameStyle ?: IconFrameStyle.NONE, request.iconFrameImage)
             val frameBackground = backingShape?.let { transformer.iconBackgroundPng(it, request.iconFrameImage) }
             val outlineActive = request.iconFrameOutline
             val blankBackground = if (frameStyle != null && backingShape == null && outlineActive) {
@@ -632,7 +656,6 @@ class HwtExporter(
                 null
             }
             fun frameBytesFor(normalizedPath: String): ByteArray? = when {
-                frameStyle == null -> null
                 normalizedPath == "icon_mask.png" || normalizedPath == "icon_shortcut_mask.png" -> frameMask
                 normalizedPath == "icon_border.png" -> if (outlineActive) frameBorder ?: blankBorder else null
                 else -> null
