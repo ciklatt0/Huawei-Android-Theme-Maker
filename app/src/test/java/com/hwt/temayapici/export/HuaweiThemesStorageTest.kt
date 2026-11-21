@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class HuaweiThemesStorageTest {
@@ -70,6 +71,30 @@ class HuaweiThemesStorageTest {
         } finally {
             folder.deleteRecursively()
         }
+    }
+
+    @Test
+    fun duplicateSourceEntryIsWrittenOnlyOnce() {
+        val outputBytes = ByteArrayOutputStream()
+        val writtenNames = HashSet<String>()
+        ZipOutputStream(outputBytes).use { archive ->
+            HuaweiThemesStorage.writeHwtEntryOnce(
+                archive, writtenNames, "fonts/Roboto-Regular.ttf", "first".toByteArray(),
+            )
+            HuaweiThemesStorage.writeHwtEntryOnce(
+                archive, writtenNames, "fonts/Roboto-Regular.ttf", "second".toByteArray(),
+            )
+        }
+        val names = mutableListOf<String>()
+        ZipInputStream(outputBytes.toByteArray().inputStream()).use { archive ->
+            var entry = archive.nextEntry
+            while (entry != null) {
+                names += entry.name
+                archive.closeEntry()
+                entry = archive.nextEntry
+            }
+        }
+        assertEquals(listOf("fonts/Roboto-Regular.ttf"), names)
     }
 
     private fun File.writeZip(vararg entries: Pair<String, ByteArray>) {

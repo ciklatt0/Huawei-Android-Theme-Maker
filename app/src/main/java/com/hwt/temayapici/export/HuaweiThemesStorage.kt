@@ -149,15 +149,9 @@ object HuaweiThemesStorage {
                 FileOutputStream(destination).use { destinationOutput ->
                     ZipOutputStream(destinationOutput).use { output ->
                         val copied = mutableSetOf<String>()
-                        var entry = sourceArchive.nextEntry
-                        while (entry != null) {
-                            val name = entry.name
+                        val writtenEntryNames = HashSet<String>()
+                        copyHwtEntries(sourceArchive, output, writtenEntryNames) { name ->
                             copied += TemplateRepository.normalizeHwtEntryName(name)
-                            output.putNextEntry(ZipEntry(name))
-                            if (!entry.isDirectory) sourceArchive.copyTo(output)
-                            output.closeEntry()
-                            sourceArchive.closeEntry()
-                            entry = sourceArchive.nextEntry
                         }
 
                         FileInputStream(fallback).use { fallbackInput ->
@@ -166,9 +160,8 @@ object HuaweiThemesStorage {
                                 while (fallbackEntry != null) {
                                     val normalized = TemplateRepository.normalizeHwtEntryName(fallbackEntry.name)
                                     if (!fallbackEntry.isDirectory && normalized in missing && normalized !in copied) {
-                                        output.putNextEntry(ZipEntry(normalized))
-                                        fallbackArchive.copyTo(output)
-                                        output.closeEntry()
+                                        val bytes = fallbackArchive.readBytes()
+                                        writeHwtEntryOnce(output, writtenEntryNames, normalized, bytes)
                                         copied += normalized
                                     }
                                     fallbackArchive.closeEntry()
@@ -181,6 +174,41 @@ object HuaweiThemesStorage {
             }
         }
         return destination
+    }
+
+    /**
+     * ZipOutputStream aynı adı iki kez gördüğünde "duplicate entry" ile patlıyor.
+     * Kaynak HWT'de aynı ad tekrar ederse baytları yutup ikinci yazımı atlıyoruz.
+     */
+    internal fun writeHwtEntryOnce(
+        output: ZipOutputStream,
+        writtenNames: MutableSet<String>,
+        name: String,
+        bytes: ByteArray,
+    ) {
+        if (!writtenNames.add(name)) return
+        output.putNextEntry(ZipEntry(name))
+        output.write(bytes)
+        output.closeEntry()
+    }
+
+    internal fun copyHwtEntries(
+        source: ZipInputStream,
+        output: ZipOutputStream,
+        writtenNames: MutableSet<String>,
+        onEntry: (String) -> Unit = {},
+    ) {
+        var entry = source.nextEntry
+        while (entry != null) {
+            val name = entry.name
+            // Atlanan girdinin baytlarını da tüketmeliyiz; aksi halde sonraki
+            // girdinin içeriği önceki entry'ye yazılır ve arşiv bozulur.
+            val bytes = if (entry.isDirectory) ByteArray(0) else source.readBytes()
+            writeHwtEntryOnce(output, writtenNames, name, bytes)
+            onEntry(name)
+            source.closeEntry()
+            entry = source.nextEntry
+        }
     }
 
     private fun findFrameworkSourceHwt(excluding: File): File? = findHwtCandidates()
