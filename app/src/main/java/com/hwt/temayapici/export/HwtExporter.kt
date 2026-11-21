@@ -617,15 +617,16 @@ class HwtExporter(
             // Şekil her zaman maskeden gelir; kart ve çizgi ayrı, varsayılan olarak kapalı.
             val frameMask = frameStyle?.let { transformer.iconMaskPng(it, request.iconFrameImage) }
             val frameBackground = backingShape?.let { transformer.iconBackgroundPng(it, request.iconFrameImage) }
-            val blankBackground = if (frameStyle != null && backingShape == null) {
+            val outlineActive = request.iconFrameOutline
+            val blankBackground = if (frameStyle != null && backingShape == null && outlineActive) {
                 transformer.blankIconBackgroundPng()
             } else {
                 null
             }
             val frameBorder = backingShape?.let {
-                transformer.iconBorderPng(it, request.iconFrameColor, drawOutline = request.iconFrameOutline)
+                transformer.iconBorderPng(it, request.iconFrameColor, drawOutline = outlineActive)
             }
-            val blankBorder = if (frameStyle != null && backingShape == null) {
+            val blankBorder = if (frameStyle != null && backingShape == null && outlineActive) {
                 transformer.iconBorderPng(IconFrameStyle.NONE, request.iconFrameColor, false)
             } else {
                 null
@@ -633,18 +634,18 @@ class HwtExporter(
             fun frameBytesFor(normalizedPath: String): ByteArray? = when {
                 frameStyle == null -> null
                 normalizedPath == "icon_mask.png" || normalizedPath == "icon_shortcut_mask.png" -> frameMask
-                normalizedPath == "icon_border.png" -> frameBorder ?: blankBorder
+                normalizedPath == "icon_border.png" -> if (outlineActive) frameBorder ?: blankBorder else null
                 else -> null
             }
             fun backgroundBytesFor(normalizedPath: String, original: ByteArray): ByteArray? {
-                if (frameStyle == null || !normalizedPath.startsWith("icon_background_")) return null
+                if (frameStyle == null || !normalizedPath.startsWith("icon_background_") || !outlineActive) return null
                 return when {
                     backingShape != null -> transformer.iconBackgroundPng(backingShape, request.iconFrameImage, original)
                     else -> transformer.blankIconBackgroundPng(original)
                 }
             }
             fun backgroundBytesForMissing(normalizedPath: String): ByteArray? {
-                if (frameStyle == null || !normalizedPath.startsWith("icon_background_")) return null
+                if (frameStyle == null || !normalizedPath.startsWith("icon_background_") || !outlineActive) return null
                 return frameBackground ?: blankBackground
             }
             // EMUI bazı paketleri `<pkg>.png`, bazıları `<pkg>.png.png` olarak
