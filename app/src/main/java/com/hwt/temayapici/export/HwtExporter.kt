@@ -15,11 +15,49 @@ import com.hwt.temayapici.model.IconFrameStyle
 import java.io.ByteArrayOutputStream
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 private val HWT_ICON_PNG_SUFFIX = Regex("(\\.png)+$", RegexOption.IGNORE_CASE)
+
+/**
+ * ZipOutputStream aynı adı ikinci kez gördüğünde "duplicate entry" fırlatır.
+ * Bu akış tekrar eden girdileri güvenle yok sayar: bayt yazımları ve
+ * closeEntry() çağrısı no-op olur, arşiv bozulmaz.
+ */
+internal class DuplicateTolerantZipOutputStream(output: OutputStream) : ZipOutputStream(output) {
+    private val written = HashSet<String>()
+    private var skipping = false
+
+    override fun putNextEntry(entry: ZipEntry?) {
+        if (entry == null) {
+            skipping = false
+            super.putNextEntry(null)
+            return
+        }
+        if (!written.add(entry.name)) {
+            skipping = true
+            return
+        }
+        skipping = false
+        super.putNextEntry(entry)
+    }
+
+    override fun write(b: Int) {
+        if (!skipping) super.write(b)
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        if (!skipping) super.write(b, off, len)
+    }
+
+    override fun closeEntry() {
+        if (!skipping) super.closeEntry()
+        skipping = false
+    }
+}
 
 internal fun isHwtZipPayload(bytes: ByteArray): Boolean = bytes.size >= 4 &&
     bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte() &&
@@ -138,7 +176,7 @@ class HwtExporter(
             "Dışa aktarma dosyası açılamadı."
         }
         output.buffered().use { stream ->
-            ZipOutputStream(stream).use { hwt ->
+            DuplicateTolerantZipOutputStream(stream).use { hwt ->
                 val writtenHwtEntries = linkedSetOf<String>()
                 fun writeHwt(name: String, bytes: ByteArray) {
                     // ZipOutputStream aynı adı ikinci kez gördüğünde tüm export'u patlatıyor.
@@ -445,7 +483,7 @@ class HwtExporter(
 
     private fun rewriteComponent(component: TemplateComponent, request: ExportRequest): ByteArray =
         ByteArrayOutputStream().use { output ->
-            ZipOutputStream(output).use { replacement ->
+            DuplicateTolerantZipOutputStream(output).use { replacement ->
                 val componentOverrides = request.appColorOverrides
                     .filterKeys { it.startsWith("${component.hwtEntryName}\u0000") }
                     .mapKeys { (key, _) -> key.substringAfter('\u0000') }
@@ -563,7 +601,7 @@ class HwtExporter(
         }
 
     private fun createIconsArchive(request: ExportRequest): ByteArray = ByteArrayOutputStream().use { output ->
-        ZipOutputStream(output).use { icons ->
+        DuplicateTolerantZipOutputStream(output).use { icons ->
             val copied = linkedSetOf<String>()
             val sourceIcons = readBaseOuterEntry("icons")
             val transformer = ImageTransformer(contentResolver)

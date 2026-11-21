@@ -7,6 +7,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 
 class HwtExporterHelpersTest {
     @Test
@@ -21,6 +24,29 @@ class HwtExporterHelpersTest {
         )
         assertEquals("fonts/Roboto-Regular.ttf", hwtFontEntryName("fonts/roboto-regular.ttf"))
         assertEquals("fonts/DroidSans-Bold.ttf", hwtFontEntryName("fonts/DroidSans-Bold.ttf".lowercase()))
+    }
+
+    @Test
+    fun duplicateZipEntryNeverThrowsAndKeepsFirstPayload() {
+        val output = ByteArrayOutputStream()
+        DuplicateTolerantZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("fonts/Roboto-Regular.ttf"))
+            zip.write("first".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("fonts/Roboto-Regular.ttf"))
+            zip.write("second".toByteArray())
+            zip.closeEntry()
+        }
+        val entries = mutableListOf<Pair<String, String>>()
+        ZipInputStream(output.toByteArray().inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                entries += entry.name to String(zip.readBytes())
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        assertEquals(listOf("fonts/Roboto-Regular.ttf" to "first"), entries)
     }
 
     @Test
