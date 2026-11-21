@@ -54,6 +54,7 @@ import com.hwt.temayapici.editor.EditorState
 import com.hwt.temayapici.editor.iconOverrideKey
 import com.hwt.temayapici.editor.launcherIconBitmap
 import com.hwt.temayapici.editor.selectedIconBitmap
+import com.hwt.temayapici.editor.selectedWallpaperBitmap
 import com.hwt.temayapici.model.IconFrameStyle
 import com.hwt.temayapici.model.LauncherIconSlot
 import com.hwt.temayapici.model.ThemeBrand
@@ -326,6 +327,11 @@ fun IconPhonePreview(
 ) {
     val context = LocalContext.current
     val previewSlots = state.launcherSlots.take(6)
+    val wallpaperImage = remember(state.homeWallpaper) {
+        state.homeWallpaper?.let { uri ->
+            selectedWallpaperBitmap(context, uri)?.asImageBitmap()
+        }
+    }
     Card(Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -333,12 +339,21 @@ fun IconPhonePreview(
                 .height(218.dp)
                 .clip(RoundedCornerShape(24.dp)),
         ) {
-            Image(
-                painter = painterResource(R.drawable.theme_preview_placeholder),
-                contentDescription = "Geçici telefon önizleme arka planı",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (wallpaperImage != null) {
+                Image(
+                    bitmap = wallpaperImage,
+                    contentDescription = "Seçilen ev duvar kâğıdı önizlemesi",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.theme_preview_placeholder),
+                    contentDescription = "Geçici telefon önizleme arka planı",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
