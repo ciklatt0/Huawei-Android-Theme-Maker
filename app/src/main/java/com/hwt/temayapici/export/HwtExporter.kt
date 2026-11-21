@@ -92,6 +92,13 @@ internal fun hwtFontSourcePaths(regularSelected: Boolean, boldSelected: Boolean)
     }
 }
 
+/**
+ * Şekil her zaman maskeden gelir; arka plan kartı ve kontur yalnızca kullanıcı
+ * çerçeveyi açıkça istediğinde yazılır.
+ */
+internal fun iconBackingShape(shape: IconFrameStyle?, drawOutline: Boolean): IconFrameStyle? =
+    shape?.takeIf { drawOutline && it != IconFrameStyle.NONE }
+
 /** Lowercase lookup key -> EMUI'nin beklediği gerçek ZIP giriş adı. */
 internal fun hwtFontEntryName(normalizedPath: String): String = when (normalizedPath.lowercase()) {
     "fonts/roboto-regular.ttf" -> "fonts/Roboto-Regular.ttf"
@@ -606,19 +613,39 @@ class HwtExporter(
             val sourceIcons = readBaseOuterEntry("icons")
             val transformer = ImageTransformer(contentResolver)
             val frameStyle = request.iconFrameStyle
+            val backingShape = iconBackingShape(frameStyle, request.iconFrameOutline)
+            // Şekil her zaman maskeden gelir; kart ve çizgi ayrı, varsayılan olarak kapalı.
             val frameMask = frameStyle?.let { transformer.iconMaskPng(it, request.iconFrameImage) }
-            val frameBackground = frameStyle?.let { transformer.iconBackgroundPng(it, request.iconFrameImage) }
-            val frameBorder = frameStyle?.let {
-                transformer.iconBorderPng(it, request.iconFrameColor, request.iconFrameOutline)
+            val frameBackground = backingShape?.let { transformer.iconBackgroundPng(it, request.iconFrameImage) }
+            val blankBackground = if (frameStyle != null && backingShape == null) {
+                transformer.blankIconBackgroundPng()
+            } else {
+                null
+            }
+            val frameBorder = backingShape?.let {
+                transformer.iconBorderPng(it, request.iconFrameColor, drawOutline = true)
+            }
+            val blankBorder = if (frameStyle != null && backingShape == null) {
+                transformer.iconBorderPng(IconFrameStyle.NONE, request.iconFrameColor, false)
+            } else {
+                null
             }
             fun frameBytesFor(normalizedPath: String): ByteArray? = when {
                 frameStyle == null -> null
                 normalizedPath == "icon_mask.png" || normalizedPath == "icon_shortcut_mask.png" -> frameMask
-                // Temalarda icon_background_02.png gibi ek katmanlar olabiliyor;
-                // seçilen şeklin (veya "Yok"un) hepsine uygulanması lazım.
-                normalizedPath.startsWith("icon_background_") -> frameBackground
-                normalizedPath == "icon_border.png" -> frameBorder
+                normalizedPath == "icon_border.png" -> frameBorder ?: blankBorder
                 else -> null
+            }
+            fun backgroundBytesFor(normalizedPath: String, original: ByteArray): ByteArray? {
+                if (frameStyle == null || !normalizedPath.startsWith("icon_background_")) return null
+                return when {
+                    backingShape != null -> transformer.iconBackgroundPng(backingShape, request.iconFrameImage, original)
+                    else -> transformer.blankIconBackgroundPng(original)
+                }
+            }
+            fun backgroundBytesForMissing(normalizedPath: String): ByteArray? {
+                if (frameStyle == null || !normalizedPath.startsWith("icon_background_")) return null
+                return frameBackground ?: blankBackground
             }
             // EMUI bazı paketleri `<pkg>.png`, bazıları `<pkg>.png.png` olarak
             // yazar. Seçilen ikon her iki girdiye de uygulanmalı.
@@ -665,13 +692,11 @@ class HwtExporter(
                                 normalized in replacements
                             if (preserved && normalized !in copied) {
                                 val originalBytes = source.readBytes()
-                                val replacementBytes = when {
-                                    normalized.startsWith("icon_background_") && frameStyle != null ->
-                                        transformer.iconBackgroundPng(frameStyle, request.iconFrameImage, originalBytes)
-                                    else -> frameBytesFor(normalized)
-                                } ?: replacements[normalized]?.let { uri ->
-                                    transformer.iconPng(uri, frameMask)
-                                } ?: originalBytes
+                                val replacementBytes = backgroundBytesFor(normalized, originalBytes)
+                                    ?: frameBytesFor(normalized)
+                                    ?: replacements[normalized]?.let { uri ->
+                                        transformer.iconPng(uri, frameMask)
+                                    } ?: originalBytes
                                 writeBytes(icons, path, replacementBytes)
                                 copied += normalized
                             }
@@ -698,7 +723,7 @@ class HwtExporter(
                 "icon_background_01.png",
                 "icon_border.png",
             ).forEach { path ->
-                val bytes = frameBytesFor(path)
+                val bytes = backgroundBytesForMissing(path) ?: frameBytesFor(path)
                 if (path !in copied && bytes != null) {
                     writeBytes(icons, path, bytes)
                     copied += path

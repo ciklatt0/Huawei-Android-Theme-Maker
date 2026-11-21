@@ -93,30 +93,25 @@ fun IconsPage(
         }
         item {
             Text(
-                "Mevcut uygulama ikonunu koruyabilir veya ${brand.shortFormatName} için yeni bir PNG seçebilirsiniz. Varsayılan olarak çerçeve/maske eklenmez; seçtiğiniz resim olduğu gibi yazılır.",
+                "Mevcut uygulama ikonunu koruyabilir veya ${brand.shortFormatName} için yeni bir PNG seçebilirsiniz. Şekil sadece kırpar; çizgi ve arka plan kartı varsayılan olarak kapalıdır.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         item {
-            TextButton(onClick = { showFrameSettings = !showFrameSettings }) {
-                Text(if (showFrameSettings) "Gelişmiş ikon ayarlarını gizle" else "Gelişmiş ikon ayarları (şekil / çerçeve)")
-            }
-        }
-        if (showFrameSettings) {
-            item {
-                IconFrameEditor(
-                    brand = brand,
-                    style = state.iconFrameStyle,
-                    customImage = state.iconFrameImage,
-                    frameColor = state.iconFrameColor,
-                    drawOutline = iconFrameOutline,
-                    chooseCustomImage = chooseFrame,
-                    onStyleChange = onFrameStyleChange,
-                    onColorChange = onFrameColorChange,
-                    onOutlineChange = onFrameOutlineChange,
-                )
-            }
+            IconFrameEditor(
+                brand = brand,
+                style = state.iconFrameStyle,
+                customImage = state.iconFrameImage,
+                frameColor = state.iconFrameColor,
+                drawOutline = iconFrameOutline,
+                showFrameOptions = showFrameSettings,
+                chooseCustomImage = chooseFrame,
+                onStyleChange = onFrameStyleChange,
+                onColorChange = onFrameColorChange,
+                onOutlineChange = onFrameOutlineChange,
+                onToggleFrameOptions = { showFrameSettings = !showFrameSettings },
+            )
         }
         item {
             IconPhonePreview(
@@ -165,10 +160,12 @@ fun IconFrameEditor(
     customImage: Uri?,
     frameColor: String,
     drawOutline: Boolean,
+    showFrameOptions: Boolean,
     chooseCustomImage: () -> Unit,
     onStyleChange: (IconFrameStyle?) -> Unit,
     onColorChange: (String) -> Unit,
     onOutlineChange: (Boolean) -> Unit,
+    onToggleFrameOptions: () -> Unit,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(
@@ -179,13 +176,13 @@ fun IconFrameEditor(
             Text(
                 when {
                     style == IconFrameStyle.NONE ->
-                        "\"Yok\" varsayılandır: maske, arka plan ve çerçeve katmanları nötrlenir; seçtiğin PNG ham görsel olarak yazılır."
+                        "\"Yok\" varsayılandır: şekil uygulanmaz, seçtiğin PNG ham görsel olarak yazılır."
 
                     brand == ThemeBrand.HUAWEI ->
-                        "Şekil; maskayı ve arka planı değiştirir. Çerçeve kapalıyken ikonun üzerine çizgi eklenmez."
+                        "Şekil sadece ikonu kırpar; arka plan kartı ve kontur çizgisi eklenmez."
 
                     else ->
-                        "Şekil, seçtiğin ikonların PNG dosyasına işlenir. Çerçeve kapalıyken kontur çizilmez."
+                        "Şekil seçtiğin PNG'ye işlenir; arka plan kartı ve kontur çizgisi eklenmez."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -203,13 +200,7 @@ fun IconFrameEditor(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(previewShape)
-                        .background(
-                            if (style == IconFrameStyle.NONE) {
-                                Color.Transparent
-                            } else {
-                                previewColor.copy(alpha = 0.85f)
-                            },
-                        )
+                        .background(Color.Transparent)
                         .then(
                             if (drawOutline && style != null && style != IconFrameStyle.NONE) {
                                 Modifier.border(2.dp, previewColor, previewShape)
@@ -221,7 +212,7 @@ fun IconFrameEditor(
                 ) {
                     Text(
                         "Aa",
-                        color = if (style == IconFrameStyle.NONE) previewColor else Color.White,
+                        color = previewColor,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -229,7 +220,7 @@ fun IconFrameEditor(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Şekil önizlemesi", style = MaterialTheme.typography.labelMedium)
                     Text(
-                        "Şekil ayrı, çizgi ayrı ayardır.",
+                        "Şekil kırpar; çizgi ayrı bir ayardır.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -274,7 +265,10 @@ fun IconFrameEditor(
                     TextButton(onClick = { onStyleChange(null) }) { Text("Kaldır") }
                 }
             }
-            if (style != IconFrameStyle.NONE) {
+            TextButton(onClick = onToggleFrameOptions) {
+                Text(if (showFrameOptions) "Çerçeve ayarlarını gizle" else "Çerçeve ayarları (gelişmiş)")
+            }
+            if (showFrameOptions && style != IconFrameStyle.NONE) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -283,7 +277,7 @@ fun IconFrameEditor(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Çerçeve çiz", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Kapalıyken sadece şekil değişir, ikona çizgi binmez.",
+                            "Açıkken ince kontur ve arka plan kartı eklenir.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -410,13 +404,7 @@ fun PhonePreviewIcon(
             modifier = Modifier
                 .size(42.dp)
                 .clip(previewShape)
-                .background(
-                    if (frameStyle == IconFrameStyle.NONE) {
-                        Color.Transparent
-                    } else {
-                        Color.White.copy(alpha = 0.90f)
-                    },
-                )
+                .background(Color.Transparent)
                 .then(
                     if (drawOutline && frameStyle != IconFrameStyle.NONE && outlineColor != null) {
                         Modifier.border(2.dp, outlineColor, previewShape)

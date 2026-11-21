@@ -1,5 +1,6 @@
 package com.hwt.temayapici.export
 
+import com.hwt.temayapici.model.IconFrameStyle
 import com.hwt.temayapici.model.PopupDecoration
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -24,6 +25,14 @@ class HwtExporterHelpersTest {
         )
         assertEquals("fonts/Roboto-Regular.ttf", hwtFontEntryName("fonts/roboto-regular.ttf"))
         assertEquals("fonts/DroidSans-Bold.ttf", hwtFontEntryName("fonts/DroidSans-Bold.ttf".lowercase()))
+    }
+
+    @Test
+    fun shapeDoesNotForceIconBackingOrOutline() {
+        assertEquals(null, iconBackingShape(IconFrameStyle.CIRCLE, drawOutline = false))
+        assertEquals(IconFrameStyle.CIRCLE, iconBackingShape(IconFrameStyle.CIRCLE, drawOutline = true))
+        assertEquals(null, iconBackingShape(null, drawOutline = true))
+        assertEquals(null, iconBackingShape(IconFrameStyle.NONE, drawOutline = true))
     }
 
     @Test

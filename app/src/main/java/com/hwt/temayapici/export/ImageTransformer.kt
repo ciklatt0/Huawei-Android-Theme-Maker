@@ -196,6 +196,34 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         }
     }
 
+    /** Şekil uygulanırken arka plan kartını yok saymak için tamamen saydam katman. */
+    fun blankIconBackgroundPng(): ByteArray = ByteArrayOutputStream().use { output ->
+        val bitmap = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+        try {
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            output.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun blankIconBackgroundPng(targetBytes: ByteArray): ByteArray {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(targetBytes, 0, targetBytes.size, options)
+        val width = options.outWidth.takeIf { it > 0 } ?: ICON_SIZE
+        val height = options.outHeight.takeIf { it > 0 } ?: ICON_SIZE
+        if (width == ICON_SIZE && height == ICON_SIZE) return blankIconBackgroundPng()
+        val blank = blankIconBackgroundPng()
+        val decoded = BitmapFactory.decodeByteArray(blank, 0, blank.size) ?: return blank
+        val scaled = Bitmap.createScaledBitmap(decoded, width, height, true)
+        return try {
+            encode(scaled, "icon_background_01.png")
+        } finally {
+            if (scaled !== decoded) scaled.recycle()
+            decoded.recycle()
+        }
+    }
+
     /**
      * Optional Huawei outline. Off by default: the source theme's border layer is
      * empty, and a full-canvas stroke covers the icon edges. When enabled, the
