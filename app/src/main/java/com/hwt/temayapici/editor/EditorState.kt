@@ -47,6 +47,8 @@ class EditorState {
     var iconFrameImage by mutableStateOf<Uri?>(null)
     var iconFrameColor by mutableStateOf("#00000000")
     var iconFrameOutline by mutableStateOf(false)
+    // Tüm ikonların opaklığı (%0-%100). Varsayılan 100 = değişiklik yok.
+    var iconOpacity by mutableStateOf(100f)
 
     val appColorOverrides = mutableStateMapOf<String, String>()
     val appBackgroundOverrides = mutableStateMapOf<String, Uri>()
@@ -74,6 +76,7 @@ class EditorState {
         iconFrameImage = null
         iconFrameColor = "#00000000"
         iconFrameOutline = false
+        iconOpacity = 100f
         xiaomiPluginArchiveOverrides.clear()
         xiaomiPluginFileOverrides.clear()
         xiaomiPluginColorOverrides.clear()
@@ -116,6 +119,7 @@ fun EditorState.asExportRequest() = ExportRequest(
     iconFrameImage = iconFrameImage,
     iconFrameColor = iconFrameColor,
     iconFrameOutline = iconFrameOutline,
+    iconOpacity = iconOpacity,
     regularFont = regularFont,
     boldFont = boldFont,
     homeWallpaper = homeWallpaper,

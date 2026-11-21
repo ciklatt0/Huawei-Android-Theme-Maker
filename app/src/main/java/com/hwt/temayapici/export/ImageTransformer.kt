@@ -123,6 +123,30 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
         }
     }
 
+    /** İkon PNG'lerinin opaklığını %0-%100 arası ayarlar. 100 = değişiklik yok. */
+    fun applyOpacity(bytes: ByteArray, opacityPercent: Float): ByteArray {
+        if (opacityPercent >= 99.9f) return bytes
+        val alpha = (255 * opacityPercent / 100f).toInt().coerceIn(0, 255)
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+        val output = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width) {
+                val col = bitmap.getPixel(x, y)
+                val a = (Color.alpha(col) * alpha / 255f).toInt().coerceIn(0, 255)
+                output.setPixel(x, y, Color.argb(a, Color.red(col), Color.green(col), Color.blue(col)))
+            }
+        }
+        bitmap.recycle()
+        return try {
+            ByteArrayOutputStream().use { os ->
+                check(output.compress(Bitmap.CompressFormat.PNG, 100, os))
+                os.toByteArray()
+            }
+        } finally {
+            output.recycle()
+        }
+    }
+
     /** Scales the generated background to a secondary layer's native size. */
     fun iconBackgroundPng(style: IconFrameStyle, customImage: Uri?, targetBytes: ByteArray): ByteArray {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

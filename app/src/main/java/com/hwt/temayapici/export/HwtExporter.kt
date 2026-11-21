@@ -637,6 +637,7 @@ class HwtExporter(
             val transformer = ImageTransformer(contentResolver)
             val frameStyle = request.iconFrameStyle
             val backingShape = iconBackingShape(frameStyle, request.iconFrameOutline)
+            val iconOpacity = request.iconOpacity
             // Şekil her zaman maskeden gelir; kart ve çizgi ayrı, varsayılan olarak kapalı.
             // icon_mask.png her zaman yazılmalı; EMUI bunu olmadan ikonu normalize edemiyor.
             val frameMask = transformer.iconMaskPng(frameStyle ?: IconFrameStyle.NONE, request.iconFrameImage)
@@ -716,11 +717,14 @@ class HwtExporter(
                                 normalized in replacements
                             if (preserved && normalized !in copied) {
                                 val originalBytes = source.readBytes()
-                                val replacementBytes = backgroundBytesFor(normalized, originalBytes)
+                                var replacementBytes = backgroundBytesFor(normalized, originalBytes)
                                     ?: frameBytesFor(normalized)
                                     ?: replacements[normalized]?.let { uri ->
                                         transformer.iconPng(uri, frameMask)
                                     } ?: originalBytes
+                                if (iconOpacity < 99.9f) {
+                                    replacementBytes = transformer.applyOpacity(replacementBytes, iconOpacity)
+                                }
                                 writeBytes(icons, path, replacementBytes)
                                 copied += normalized
                             }
@@ -755,7 +759,11 @@ class HwtExporter(
             }
             replacements.toSortedMap().forEach { (path, iconUri) ->
                 if (path !in copied) {
-                    writeBytes(icons, path, transformer.iconPng(iconUri, frameMask))
+                    var iconBytes = transformer.iconPng(iconUri, frameMask)
+                    if (iconOpacity < 99.9f) {
+                        iconBytes = transformer.applyOpacity(iconBytes, iconOpacity)
+                    }
+                    writeBytes(icons, path, iconBytes)
                     copied += path
                 }
             }

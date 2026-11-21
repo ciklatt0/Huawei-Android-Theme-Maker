@@ -27,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -112,6 +113,22 @@ fun IconsPage(
                 onOutlineChange = onFrameOutlineChange,
                 onToggleFrameOptions = { showFrameSettings = !showFrameSettings },
             )
+        }
+        item {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("İkon opaklığı", fontWeight = FontWeight.SemiBold)
+                Slider(
+                    value = state.iconOpacity,
+                    onValueChange = { state.iconOpacity = it },
+                    valueRange = 0f..100f,
+                    steps = 20,
+                )
+                Text(
+                    "${state.iconOpacity.toInt()}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         item {
             IconPhonePreview(
