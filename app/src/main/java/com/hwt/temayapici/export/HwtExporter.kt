@@ -139,6 +139,15 @@ class HwtExporter(
         }
         output.buffered().use { stream ->
             ZipOutputStream(stream).use { hwt ->
+                val writtenHwtEntries = linkedSetOf<String>()
+                fun writeHwt(name: String, bytes: ByteArray) {
+                    // ZipOutputStream aynı adı ikinci kez gördüğünde tüm export'u patlatıyor.
+                    if (writtenHwtEntries.add(name)) writeBytes(hwt, name, bytes)
+                }
+                fun writeHwtFromUri(name: String, uri: Uri) {
+                    if (writtenHwtEntries.add(name)) writeFromUri(hwt, name, uri)
+                }
+
                 val changedComponents = components.filter { component -> requiresRewrite(component, request) }
                 val replacements = linkedMapOf<String, ByteArray>()
                 changedComponents.forEach { component ->
@@ -211,8 +220,13 @@ class HwtExporter(
                                                 author = request.metadata.author,
                                                 version = request.metadata.version,
                                             ).toByteArray(Charsets.UTF_8)
-                                            writeMissingFonts(hwt, fontSources, copiedFontPaths).let(::markComplete)
-                                            writeBytes(hwt, outputName, fallbackDescription!!)
+                                            writeMissingFonts(
+                                                writeEntry = { name, bytes -> writeHwt(name, bytes) },
+                                                writeUri = { name, uri -> writeHwtFromUri(name, uri) },
+                                                fontSources = fontSources,
+                                                copied = copiedFontPaths,
+                                            ).let(::markComplete)
+                                            writeHwt(outputName, fallbackDescription!!)
                                             wroteDescription = true
                                             markComplete()
                                         }
@@ -223,7 +237,7 @@ class HwtExporter(
                                             baseArchive.readBytes()
                                         } else {
                                             baseArchive.readBytes()
-                                            writeBytes(hwt, outputName, iconReplacement)
+                                            writeHwt(outputName, iconReplacement)
                                             wroteIcons = true
                                             markComplete()
                                         }
@@ -236,7 +250,7 @@ class HwtExporter(
                                             font != null && normalized !in copiedFontPaths -> {
                                                 // Kaynağın dosya adını/büyük-küçük harfini koru;
                                                 // sadece arama anahtarı normalize edildi.
-                                                writeFromUri(hwt, outputName, font)
+                                                writeHwtFromUri(outputName, font)
                                                 copiedFontPaths += normalized
                                                 if (normalized !in reportedFontPaths) {
                                                     reportedFontPaths += normalized
@@ -246,7 +260,7 @@ class HwtExporter(
 
                                             entry.isDirectory -> {
                                                 if (normalized !in copiedFontPaths) {
-                                                    writeBytes(hwt, outputName, ByteArray(0))
+                                                    writeHwt(outputName, ByteArray(0))
                                                     copiedFontPaths += normalized
                                                 } else {
                                                     baseArchive.readBytes()
@@ -254,7 +268,7 @@ class HwtExporter(
                                             }
 
                                             normalized !in copiedFontPaths -> {
-                                                writeBytes(hwt, outputName, baseArchive.readBytes())
+                                                writeHwt(outputName, baseArchive.readBytes())
                                                 copiedFontPaths += normalized
                                             }
 
@@ -267,8 +281,7 @@ class HwtExporter(
                                         val wallpaper = requireNotNull(request.homeWallpaper)
                                         // Aynı girdi adını koru; EMUI duvar kâğıdını
                                         // uzantıya göre değil HWT içindeki yola göre arar.
-                                        writeBytes(
-                                            hwt,
+                                        writeHwt(
                                             name,
                                             imageTransformer.replacementFor(wallpaper, original, name),
                                         )
@@ -278,8 +291,7 @@ class HwtExporter(
                                     isLockWallpaper -> {
                                         val original = baseArchive.readBytes()
                                         val wallpaper = requireNotNull(request.lockWallpaper)
-                                        writeBytes(
-                                            hwt,
+                                        writeHwt(
                                             name,
                                             imageTransformer.replacementFor(wallpaper, original, name),
                                         )
@@ -288,7 +300,7 @@ class HwtExporter(
 
                                     else -> {
                                         val bytes = baseArchive.readBytes()
-                                        writeBytes(hwt, outputName, replacement ?: bytes)
+                                        writeHwt(outputName, replacement ?: bytes)
                                         if (replacement != null) markComplete()
                                     }
                                 }
@@ -300,17 +312,22 @@ class HwtExporter(
                 }
 
                 replacements.forEach { (name, data) ->
-                    writeBytes(hwt, name, data)
+                    writeHwt(name, data)
                     markComplete()
                 }
                 if (iconReplacement != null && !wroteIcons) {
-                    writeBytes(hwt, "icons", iconReplacement)
+                    writeHwt("icons", iconReplacement)
                     markComplete()
                 }
-                writeMissingFonts(hwt, fontSources, copiedFontPaths).let(::markComplete)
+                writeMissingFonts(
+                    writeEntry = { name, bytes -> writeHwt(name, bytes) },
+                    writeUri = { name, uri -> writeHwtFromUri(name, uri) },
+                    fontSources = fontSources,
+                    copied = copiedFontPaths,
+                ).let(::markComplete)
                 if (request.homeWallpaper != null && sourceScan.homeWallpaperEntry == null) {
                     val path = "wallpaper/home_wallpaper_0.${extensionFor(request.homeWallpaper!!, "png")}"
-                    writeBytes(hwt, path, imageTransformer.replacementFor(
+                    writeHwt(path, imageTransformer.replacementFor(
                         request.homeWallpaper!!,
                         HWT_WALLPAPER_FALLBACK_WIDTH,
                         HWT_WALLPAPER_FALLBACK_HEIGHT,
@@ -320,7 +337,7 @@ class HwtExporter(
                 }
                 if (request.lockWallpaper != null && sourceScan.lockWallpaperEntry == null) {
                     val path = "wallpaper/unlock_wallpaper_0.${extensionFor(request.lockWallpaper!!, "jpg")}"
-                    writeBytes(hwt, path, imageTransformer.replacementFor(
+                    writeHwt(path, imageTransformer.replacementFor(
                         request.lockWallpaper!!,
                         HWT_WALLPAPER_FALLBACK_WIDTH,
                         HWT_WALLPAPER_FALLBACK_HEIGHT,
@@ -329,8 +346,7 @@ class HwtExporter(
                     markComplete()
                 }
                 if (!wroteDescription) {
-                    writeBytes(
-                        hwt,
+                    writeHwt(
                         "description.xml",
                         fallbackDescription ?: fallbackDescriptionXml(request).toByteArray(Charsets.UTF_8),
                     )
@@ -693,19 +709,20 @@ class HwtExporter(
 
     /** Writes only font entries missing from the source archive, keeping their original position. */
     private fun writeMissingFonts(
-        zip: ZipOutputStream,
+        writeEntry: (String, ByteArray) -> Unit,
+        writeUri: (String, Uri) -> Unit,
         fontSources: Map<String, Uri>,
         copied: MutableSet<String>,
     ): Int {
         if (fontSources.isEmpty()) return 0
         if ("fonts/" !in copied) {
-            writeBytes(zip, "fonts/", ByteArray(0))
+            writeEntry("fonts/", ByteArray(0))
             copied += "fonts/"
         }
         var written = 0
         fontSources.forEach { (path, uri) ->
             if (path !in copied) {
-                writeFromUri(zip, hwtFontEntryName(path), uri)
+                writeUri(hwtFontEntryName(path), uri)
                 copied += path
                 written++
             }
