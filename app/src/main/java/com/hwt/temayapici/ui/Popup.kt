@@ -141,12 +141,15 @@ fun PopupDrawableEditor(
         }
         item {
             HexColorField(
-                value = decoration.backgroundColor,
+                value = decoration.backgroundColor.orEmpty(),
                 onValueChange = { color ->
-                    state.popupDecorations[key] = decoration.copy(backgroundColor = color)
+                    state.popupDecorations[key] = decoration.copy(
+                        backgroundColor = color.takeIf { it.isNotBlank() },
+                    )
                 },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Kutu arka plan rengi") },
+                supportingText = { Text("Boş bırakırsan orijinal drawable korunur.") },
                 singleLine = true,
             )
         }

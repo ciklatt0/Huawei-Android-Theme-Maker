@@ -549,6 +549,8 @@ private fun HwtThemeApp() {
             exportToTheme(exportName)
         } else if (granted && autoSourcePending) {
             autoSelectCurrentTheme()
+        } else if (!granted && exportName != null) {
+            state.failure = "Temayı dışa aktarmak için depolama yazma izni verilmedi."
         } else if (!granted) {
             state.failure = "Tema paketini otomatik okumak için depolama izni gerekli."
         }
@@ -571,6 +573,8 @@ private fun HwtThemeApp() {
             exportToTheme(exportName)
         } else if (canRead && autoSourcePending) {
             autoSelectCurrentTheme()
+        } else if (exportName != null) {
+            state.failure = "Temayı dışa aktarmak için tüm dosyalara erişim izni verilmedi."
         } else {
             state.failure = "Tema paketini otomatik okumak için depolama izni verilmedi."
         }

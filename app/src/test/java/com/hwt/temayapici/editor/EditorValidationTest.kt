@@ -2,6 +2,7 @@ package com.hwt.temayapici.editor
 
 import com.hwt.temayapici.model.IconFrameStyle
 import com.hwt.temayapici.model.PopupColorGroup
+import com.hwt.temayapici.model.PopupDecoration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,5 +61,15 @@ class EditorValidationTest {
         val invalid = invalidColorEntries(state)
         assertEquals(1, invalid.size)
         assertTrue(invalid[0].contains("Pop-up"))
+    }
+
+    @Test
+    fun emptyPopupTileBackgroundIsValid() {
+        val state = EditorState()
+        state.popupDecorations["kutu"] = PopupDecoration(backgroundColor = null)
+        assertTrue(invalidColorEntries(state).isEmpty())
+
+        state.popupDecorations["kutu"] = PopupDecoration(backgroundColor = "#ZZZ")
+        assertEquals(1, invalidColorEntries(state).size)
     }
 }

@@ -123,6 +123,14 @@ object HuaweiThemesStorage {
     }
 
     /**
+     * Framework donor'lar edit source gibi davranmak zorunda değil; sadece gerçek bir
+     * HWT dosyası ve framework paketleri yeterli. description/icons/launcher zorunluluğu
+     * geçerli donor'ları gereksiz yere eliyordu.
+     */
+    internal fun isFrameworkDonorCandidate(file: File): Boolean =
+        file.isFile && file.length() > 64L && file.name.endsWith(".hwt", ignoreCase = true)
+
+    /**
      * Copies the selected HWT into the session workspace and adds only missing
      * framework-res packages from another local HWT. No icons, previews or app packages
      * are imported from the fallback; this is solely to satisfy Themes' framework check.
@@ -176,7 +184,7 @@ object HuaweiThemesStorage {
     }
 
     private fun findFrameworkSourceHwt(excluding: File): File? = findHwtCandidates()
-        .filter(::isUsableHwt)
+        .filter(::isFrameworkDonorCandidate)
         .filterNot { it.absolutePath.equals(excluding.absolutePath, ignoreCase = true) }
         .filter { candidate ->
             val names = outerEntryNames(candidate)

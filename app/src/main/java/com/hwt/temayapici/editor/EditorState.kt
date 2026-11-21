@@ -142,7 +142,8 @@ fun invalidColorEntries(state: EditorState, maxShown: Int = 5): List<String> = b
         if (!isValidHexColor(value)) add("Pop-up ${group.title} = \"$value\"")
     }
     state.popupDecorations.forEach { (key, decoration) ->
-        if (!isValidHexColor(decoration.backgroundColor)) add("Kutucuk [$key] = \"${decoration.backgroundColor}\"")
+        val color = decoration.backgroundColor
+        if (color != null && !isValidHexColor(color)) add("Kutucuk [$key] = \"$color\"")
     }
     val checksFrameColor = state.iconFrameOutline &&
         state.iconFrameStyle != null &&

@@ -36,7 +36,8 @@ enum class PopupCorner(val title: String) {
 }
 
 data class PopupDecoration(
-    val backgroundColor: String = "#FFFFFFFF",
+    /** null = arka plan rengi ayarlanmadı; orijinal drawable korunur. */
+    val backgroundColor: String? = null,
     val cornerImages: Map<PopupCorner, Uri> = emptyMap(),
 )
 

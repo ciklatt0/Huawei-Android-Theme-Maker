@@ -1,6 +1,10 @@
 package com.hwt.temayapici.export
 
+import com.hwt.temayapici.model.PopupDecoration
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,5 +64,39 @@ class HwtExporterHelpersTest {
         assertTrue(patched.contains("<title>Yeni</title>"))
         assertTrue(patched.contains("<version>1.0</version>"))
         assertTrue(patched.contains("<screen>FHD</screen>"))
+    }
+
+    @Test
+    fun popupDecorationWithoutColorNeverFallsBackToWhite() {
+        assertNull(popupDecorationBackground(PopupDecoration(), null))
+        assertEquals("#FF112233", popupDecorationBackground(PopupDecoration(), "#FF112233"))
+        assertEquals(
+            "#FF445566",
+            popupDecorationBackground(PopupDecoration(backgroundColor = "#FF445566"), "#FF112233"),
+        )
+        // Kullanıcının bilinçli beyaz seçimi korunur; sadece varsayılan beyaz kaldırıldı.
+        assertEquals("#FFFFFFFF", popupDecorationBackground(PopupDecoration(backgroundColor = "#FFFFFFFF"), null))
+    }
+
+    @Test
+    fun replacementLookupFindsDifferentCasing() {
+        val replacements = linkedMapOf("Foo.apk" to byteArrayOf(1, 2))
+        assertArrayEquals(byteArrayOf(1, 2), replacements.removeIgnoringCase("foo.apk"))
+        assertTrue(replacements.isEmpty())
+    }
+
+    @Test
+    fun iconKeyStripsRepeatedPngSuffix() {
+        assertEquals("pkg", normalizeHwtIconKey("pkg.png"))
+        assertEquals("pkg", normalizeHwtIconKey("pkg.PNG.PNG"))
+        assertEquals("com.x.app", normalizeHwtIconKey("com.x.app.png.png"))
+    }
+
+    @Test
+    fun structuralValidationRequiresZipPayload() {
+        assertTrue(isHwtZipPayload(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
+        assertTrue(isHwtZipPayload(byteArrayOf(0x50, 0x4B, 0x05, 0x06)))
+        assertFalse(isHwtZipPayload(byteArrayOf()))
+        assertFalse(isHwtZipPayload("not zip".toByteArray()))
     }
 }

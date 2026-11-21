@@ -16,10 +16,22 @@ import com.hwt.temayapici.model.IconFrameStyle
 import com.hwt.temayapici.model.PopupCorner
 import java.io.ByteArrayOutputStream
 
+internal const val HWT_WALLPAPER_FALLBACK_WIDTH = 1080
+internal const val HWT_WALLPAPER_FALLBACK_HEIGHT = 1920
+
 class ImageTransformer(private val contentResolver: ContentResolver) {
     fun replacementFor(source: Uri, targetBytes: ByteArray, targetPath: String): ByteArray {
         val target = BitmapFactory.decodeByteArray(targetBytes, 0, targetBytes.size)
-            ?: error("Hedef görsel çözülemedi: $targetPath")
+        if (target == null || target.width <= 0 || target.height <= 0) {
+            // Bozuk/boş kaynak duvar kâğıdı tüm export'u düşürmesin.
+            target?.recycle()
+            return replacementFor(
+                source,
+                HWT_WALLPAPER_FALLBACK_WIDTH,
+                HWT_WALLPAPER_FALLBACK_HEIGHT,
+                targetPath,
+            )
+        }
         val width = target.width
         val height = target.height
         target.recycle()

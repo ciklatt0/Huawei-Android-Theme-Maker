@@ -53,6 +53,25 @@ class HuaweiThemesStorageTest {
         }
     }
 
+    @Test
+    fun frameworkOnlyArchiveIsStillAValidDonor() {
+        val folder = Files.createTempDirectory("hwt-framework-donor").toFile()
+        val donor = File(folder, "framework-only.hwt")
+        val framework = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0, 0, 0, 0)
+        try {
+            donor.writeZip(
+                "framework-res" to framework,
+                "framework-res-hwext" to framework,
+            )
+            assertTrue(HuaweiThemesStorage.isFrameworkDonorCandidate(donor))
+            assertFalse(HuaweiThemesStorage.isUsableHwt(donor))
+            assertTrue(HuaweiThemesStorage.hasNonEmptyZipEntry(donor, "framework-res"))
+            assertTrue(HuaweiThemesStorage.hasNonEmptyZipEntry(donor, "framework-res-hwext"))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     private fun File.writeZip(vararg entries: Pair<String, ByteArray>) {
         ByteArrayOutputStream().use { bytes ->
             ZipOutputStream(bytes).use { archive ->

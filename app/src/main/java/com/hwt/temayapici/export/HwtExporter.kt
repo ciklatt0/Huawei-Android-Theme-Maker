@@ -9,6 +9,7 @@ import com.hwt.temayapici.data.ThemeRepository
 import com.hwt.temayapici.data.ThemeXml
 import com.hwt.temayapici.model.ExportRequest
 import com.hwt.temayapici.model.PopupColorGroup
+import com.hwt.temayapici.model.PopupDecoration
 import com.hwt.temayapici.model.TemplateComponent
 import com.hwt.temayapici.model.IconFrameStyle
 import java.io.ByteArrayOutputStream
@@ -17,6 +18,29 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+
+private val HWT_ICON_PNG_SUFFIX = Regex("(\\.png)+$", RegexOption.IGNORE_CASE)
+
+internal fun isHwtZipPayload(bytes: ByteArray): Boolean = bytes.size >= 4 &&
+    bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte() &&
+    ((bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()) ||
+        (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte()) ||
+        (bytes[2] == 0x07.toByte() && bytes[3] == 0x08.toByte()))
+
+/** `pkg.png` ve `pkg.png.png` aynı ikon anahtarına düşer. */
+internal fun normalizeHwtIconKey(key: String): String =
+    key.replace(HWT_ICON_PNG_SUFFIX, "").lowercase()
+
+internal fun <T> MutableMap<String, T>.removeIgnoringCase(key: String): T? {
+    if (containsKey(key)) return remove(key)
+    val matchingKey = keys.firstOrNull { it.equals(key, ignoreCase = true) } ?: return null
+    return remove(matchingKey)
+}
+
+/** Kutucuk rengi varsa global yüzeyi ezer; yoksa orijinal drawable korunur. */
+internal fun popupDecorationBackground(decoration: PopupDecoration?, globalSurface: String?): String? =
+    decoration?.backgroundColor?.takeIf { it.isNotBlank() }
+        ?: globalSurface?.takeIf { it.isNotBlank() }
 
 /** Normalized (lowercase) font paths used by the Huawei export pipeline. */
 internal fun hwtFontSourcePaths(regularSelected: Boolean, boldSelected: Boolean): List<String> = buildList {
@@ -95,10 +119,10 @@ class HwtExporter(
         // HWT mevcut çıktıyı truncate edip yarım dosya bırakıyor.
         val sourceScan = scanBaseTheme()
         check(sourceScan.hasHuaweiLauncher) {
-            "Varsayılan HWT içinde com.huawei.android.launcher bulunamadı."
+            "Varsayılan HWT içinde geçerli com.huawei.android.launcher paketi bulunamadı."
         }
         check(sourceScan.hasFrameworkRes && sourceScan.hasFrameworkHwext) {
-            "Themes uygulaması için framework-res ve framework-res-hwext paketleri gerekli."
+            "Themes uygulaması için geçerli framework-res ve framework-res-hwext paketleri gerekli."
         }
 
         val output = requireNotNull(contentResolver.openOutputStream(destination, "w")) {
@@ -141,6 +165,7 @@ class HwtExporter(
                 var wroteDescription = false
                 var wroteIcons = false
                 var fallbackDescription: ByteArray? = null
+                val writtenOuterEntries = linkedSetOf<String>()
 
                 // The repository is backed by the user's copied device HWT. The APK no
                 // longer supplies a default theme to mutate at runtime.
@@ -150,98 +175,113 @@ class HwtExporter(
                         while (entry != null) {
                             val name = entry.name
                             val outputName = TemplateRepository.normalizeHwtEntryName(name)
-                            val replacement = replacements.remove(outputName)
-                            val isIcons = outputName.equals("icons", ignoreCase = true)
-                            val isDescription = outputName.equals("description.xml", ignoreCase = true)
-                            val isFonts = outputName.equals("fonts/", ignoreCase = true) ||
-                                outputName.startsWith("fonts/", ignoreCase = true)
-                            val isHomeWallpaper = request.homeWallpaper != null &&
-                                sourceScan.homeWallpaperEntry?.equals(name, ignoreCase = true) == true
-                            val isLockWallpaper = request.lockWallpaper != null &&
-                                sourceScan.lockWallpaperEntry?.equals(name, ignoreCase = true) == true
-                            when {
-                                isDescription -> {
-                                    val original = baseArchive.readBytes()
-                                    fallbackDescription = patchHwtDescriptionXml(
-                                        original = original.toString(Charsets.UTF_8),
-                                        title = request.metadata.title,
-                                        author = request.metadata.author,
-                                        version = request.metadata.version,
-                                    ).toByteArray(Charsets.UTF_8)
-                                    writeMissingFonts(hwt, fontSources, copiedFontPaths).let(::markComplete)
-                                    writeBytes(hwt, outputName, fallbackDescription!!)
-                                    wroteDescription = true
-                                    markComplete()
-                                }
-
-                                isIcons && iconReplacement != null -> {
-                                    baseArchive.readBytes()
-                                    writeBytes(hwt, outputName, iconReplacement)
-                                    wroteIcons = true
-                                    markComplete()
-                                }
-
-                                isFonts -> {
-                                    val normalized = outputName.lowercase()
-                                    val font = fontSources[normalized]
-                                    when {
-                                        font != null && normalized !in copiedFontPaths -> {
-                                            // Kaynağın dosya adını/büyük-küçük harfini koru;
-                                            // sadece arama anahtarı normalize edildi.
-                                            writeFromUri(hwt, outputName, font)
-                                            copiedFontPaths += normalized
-                                            if (normalized !in reportedFontPaths) {
-                                                reportedFontPaths += normalized
-                                                markComplete()
-                                            }
+                            val outerKey = outputName.lowercase()
+                            if (outerKey in writtenOuterEntries) {
+                                // Aynı girdi farklı casing'le tekrar göründüğünde ilk yazım korunur.
+                                baseArchive.readBytes()
+                            } else {
+                                writtenOuterEntries += outerKey
+                                val replacement = replacements.removeIgnoringCase(outputName)
+                                val isIcons = outputName.equals("icons", ignoreCase = true)
+                                val isDescription = outputName.equals("description.xml", ignoreCase = true)
+                                val isFonts = outputName.equals("fonts/", ignoreCase = true) ||
+                                    outputName.startsWith("fonts/", ignoreCase = true)
+                                val isHomeWallpaper = request.homeWallpaper != null &&
+                                    sourceScan.homeWallpaperEntry?.equals(name, ignoreCase = true) == true
+                                val isLockWallpaper = request.lockWallpaper != null &&
+                                    sourceScan.lockWallpaperEntry?.equals(name, ignoreCase = true) == true
+                                when {
+                                    isDescription -> {
+                                        if (wroteDescription) {
+                                            baseArchive.readBytes()
+                                        } else {
+                                            val original = baseArchive.readBytes()
+                                            fallbackDescription = patchHwtDescriptionXml(
+                                                original = original.toString(Charsets.UTF_8),
+                                                title = request.metadata.title,
+                                                author = request.metadata.author,
+                                                version = request.metadata.version,
+                                            ).toByteArray(Charsets.UTF_8)
+                                            writeMissingFonts(hwt, fontSources, copiedFontPaths).let(::markComplete)
+                                            writeBytes(hwt, outputName, fallbackDescription!!)
+                                            wroteDescription = true
+                                            markComplete()
                                         }
-
-                                        entry.isDirectory -> {
-                                            if (normalized !in copiedFontPaths) {
-                                                writeBytes(hwt, outputName, ByteArray(0))
-                                                copiedFontPaths += normalized
-                                            } else {
-                                                baseArchive.readBytes()
-                                            }
-                                        }
-
-                                        normalized !in copiedFontPaths -> {
-                                            writeBytes(hwt, outputName, baseArchive.readBytes())
-                                            copiedFontPaths += normalized
-                                        }
-
-                                        else -> baseArchive.readBytes()
                                     }
-                                }
 
-                                isHomeWallpaper -> {
-                                    val original = baseArchive.readBytes()
-                                    val wallpaper = requireNotNull(request.homeWallpaper)
-                                    // Aynı girdi adını koru; EMUI duvar kâğıdını
-                                    // uzantıya göre değil HWT içindeki yola göre arar.
-                                    writeBytes(
-                                        hwt,
-                                        name,
-                                        imageTransformer.replacementFor(wallpaper, original, name),
-                                    )
-                                    markComplete()
-                                }
+                                    isIcons && iconReplacement != null -> {
+                                        if (wroteIcons) {
+                                            baseArchive.readBytes()
+                                        } else {
+                                            baseArchive.readBytes()
+                                            writeBytes(hwt, outputName, iconReplacement)
+                                            wroteIcons = true
+                                            markComplete()
+                                        }
+                                    }
 
-                                isLockWallpaper -> {
-                                    val original = baseArchive.readBytes()
-                                    val wallpaper = requireNotNull(request.lockWallpaper)
-                                    writeBytes(
-                                        hwt,
-                                        name,
-                                        imageTransformer.replacementFor(wallpaper, original, name),
-                                    )
-                                    markComplete()
-                                }
+                                    isFonts -> {
+                                        val normalized = outputName.lowercase()
+                                        val font = fontSources[normalized]
+                                        when {
+                                            font != null && normalized !in copiedFontPaths -> {
+                                                // Kaynağın dosya adını/büyük-küçük harfini koru;
+                                                // sadece arama anahtarı normalize edildi.
+                                                writeFromUri(hwt, outputName, font)
+                                                copiedFontPaths += normalized
+                                                if (normalized !in reportedFontPaths) {
+                                                    reportedFontPaths += normalized
+                                                    markComplete()
+                                                }
+                                            }
 
-                                else -> {
-                                    val bytes = baseArchive.readBytes()
-                                    writeBytes(hwt, outputName, replacement ?: bytes)
-                                    if (replacement != null) markComplete()
+                                            entry.isDirectory -> {
+                                                if (normalized !in copiedFontPaths) {
+                                                    writeBytes(hwt, outputName, ByteArray(0))
+                                                    copiedFontPaths += normalized
+                                                } else {
+                                                    baseArchive.readBytes()
+                                                }
+                                            }
+
+                                            normalized !in copiedFontPaths -> {
+                                                writeBytes(hwt, outputName, baseArchive.readBytes())
+                                                copiedFontPaths += normalized
+                                            }
+
+                                            else -> baseArchive.readBytes()
+                                        }
+                                    }
+
+                                    isHomeWallpaper -> {
+                                        val original = baseArchive.readBytes()
+                                        val wallpaper = requireNotNull(request.homeWallpaper)
+                                        // Aynı girdi adını koru; EMUI duvar kâğıdını
+                                        // uzantıya göre değil HWT içindeki yola göre arar.
+                                        writeBytes(
+                                            hwt,
+                                            name,
+                                            imageTransformer.replacementFor(wallpaper, original, name),
+                                        )
+                                        markComplete()
+                                    }
+
+                                    isLockWallpaper -> {
+                                        val original = baseArchive.readBytes()
+                                        val wallpaper = requireNotNull(request.lockWallpaper)
+                                        writeBytes(
+                                            hwt,
+                                            name,
+                                            imageTransformer.replacementFor(wallpaper, original, name),
+                                        )
+                                        markComplete()
+                                    }
+
+                                    else -> {
+                                        val bytes = baseArchive.readBytes()
+                                        writeBytes(hwt, outputName, replacement ?: bytes)
+                                        if (replacement != null) markComplete()
+                                    }
                                 }
                             }
                             baseArchive.closeEntry()
@@ -261,12 +301,22 @@ class HwtExporter(
                 writeMissingFonts(hwt, fontSources, copiedFontPaths).let(::markComplete)
                 if (request.homeWallpaper != null && sourceScan.homeWallpaperEntry == null) {
                     val path = "wallpaper/home_wallpaper_0.${extensionFor(request.homeWallpaper!!, "png")}"
-                    writeBytes(hwt, path, imageTransformer.replacementFor(request.homeWallpaper!!, 1080, 1920, path))
+                    writeBytes(hwt, path, imageTransformer.replacementFor(
+                        request.homeWallpaper!!,
+                        HWT_WALLPAPER_FALLBACK_WIDTH,
+                        HWT_WALLPAPER_FALLBACK_HEIGHT,
+                        path,
+                    ))
                     markComplete()
                 }
                 if (request.lockWallpaper != null && sourceScan.lockWallpaperEntry == null) {
                     val path = "wallpaper/unlock_wallpaper_0.${extensionFor(request.lockWallpaper!!, "jpg")}"
-                    writeBytes(hwt, path, imageTransformer.replacementFor(request.lockWallpaper!!, 1080, 1920, path))
+                    writeBytes(hwt, path, imageTransformer.replacementFor(
+                        request.lockWallpaper!!,
+                        HWT_WALLPAPER_FALLBACK_WIDTH,
+                        HWT_WALLPAPER_FALLBACK_HEIGHT,
+                        path,
+                    ))
                     markComplete()
                 }
                 if (!wroteDescription) {
@@ -282,17 +332,37 @@ class HwtExporter(
         }
     }
 
+    private fun readZipHeader(archive: ZipInputStream): ByteArray {
+        val header = ByteArray(4)
+        var offset = 0
+        while (offset < header.size) {
+            val read = archive.read(header, offset, header.size - offset)
+            if (read < 0) break
+            offset += read
+        }
+        return header.copyOf(offset)
+    }
+
     /** One cheap pass gives us structural validation and exact wallpaper slots. */
     private fun scanBaseTheme(): OuterScan = repository.openBaseTheme().use { input ->
         ZipInputStream(input).use { archive ->
             val names = linkedSetOf<String>()
             var homeWallpaper: String? = null
             var lockWallpaper: String? = null
+            var launcherPayload = false
+            var frameworkResPayload = false
+            var frameworkHwextPayload = false
             var entry = archive.nextEntry
             while (entry != null) {
                 val normalized = TemplateRepository.normalizeHwtEntryName(entry.name).lowercase()
                 if (!entry.isDirectory) {
                     names += normalized
+                    val payload = readZipHeader(archive)
+                    when (normalized) {
+                        HUAWEI_LAUNCHER_ENTRY -> launcherPayload = isHwtZipPayload(payload)
+                        FRAMEWORK_RES_ENTRY -> frameworkResPayload = isHwtZipPayload(payload)
+                        FRAMEWORK_HWEXT_ENTRY -> frameworkHwextPayload = isHwtZipPayload(payload)
+                    }
                     if (homeWallpaper == null && normalized.startsWith("wallpaper/home_wallpaper_0.")) {
                         homeWallpaper = entry.name
                     }
@@ -303,7 +373,14 @@ class HwtExporter(
                 archive.closeEntry()
                 entry = archive.nextEntry
             }
-            OuterScan(names, homeWallpaper, lockWallpaper)
+            OuterScan(
+                names = names,
+                homeWallpaperEntry = homeWallpaper,
+                lockWallpaperEntry = lockWallpaper,
+                launcherPayload = launcherPayload,
+                frameworkResPayload = frameworkResPayload,
+                frameworkHwextPayload = frameworkHwextPayload,
+            )
         }
     }
 
@@ -311,10 +388,13 @@ class HwtExporter(
         val names: Set<String>,
         val homeWallpaperEntry: String?,
         val lockWallpaperEntry: String?,
+        val launcherPayload: Boolean,
+        val frameworkResPayload: Boolean,
+        val frameworkHwextPayload: Boolean,
     ) {
-        val hasHuaweiLauncher: Boolean get() = HUAWEI_LAUNCHER_ENTRY in names
-        val hasFrameworkRes: Boolean get() = FRAMEWORK_RES_ENTRY in names
-        val hasFrameworkHwext: Boolean get() = FRAMEWORK_HWEXT_ENTRY in names
+        val hasHuaweiLauncher: Boolean get() = HUAWEI_LAUNCHER_ENTRY in names && launcherPayload
+        val hasFrameworkRes: Boolean get() = FRAMEWORK_RES_ENTRY in names && frameworkResPayload
+        val hasFrameworkHwext: Boolean get() = FRAMEWORK_HWEXT_ENTRY in names && frameworkHwextPayload
     }
 
     private fun requiresRewrite(component: TemplateComponent, request: ExportRequest): Boolean {
@@ -372,13 +452,12 @@ class HwtExporter(
                                         transformer.replacementFor(uri, originalBytes, entry.name)
                                     } ?: originalBytes
                                     val decoration = componentPopupDecorations.valueForPath(entry.name)
-                                    // Kutucuk bazlı ayarlar global pop-up stilini ezmesin;
-                                    // global renk/köşeler taban, kutucuk ayarları üst katman.
-                                    val decorationColor = decoration?.backgroundColor
-                                        ?.takeIf { it.isNotBlank() && !it.equals("#FFFFFFFF", ignoreCase = true) }
-                                    val decorationBackground = decorationColor
-                                        ?: request.popupColorOverrides[PopupColorGroup.SURFACE]
-                                        ?: decoration?.backgroundColor
+                                    // Global renk taban; kutucukta açıkça seçilen renk onu ezer.
+                                    // Renk yoksa orijinal drawable çizilir, beyaz kart üretilmez.
+                                    val decorationBackground = popupDecorationBackground(
+                                        decoration = decoration,
+                                        globalSurface = request.popupColorOverrides[PopupColorGroup.SURFACE],
+                                    )
                                     val decorationCorners = request.popupCornerImages + decoration?.cornerImages.orEmpty()
                                     val hasDecoration = decoration != null &&
                                         (decorationBackground != null || decorationCorners.isNotEmpty())
@@ -482,14 +561,14 @@ class HwtExporter(
             // yazar. Seçilen ikon her iki girdiye de uygulanmalı.
             val replacements = linkedMapOf<String, Uri>()
             request.iconOverrides.forEach { (key, uri) ->
-                val base = key.removeSuffix(".png").lowercase()
+                val base = normalizeHwtIconKey(key)
                 replacements["$base.png"] = uri
                 replacements["$base.png.png"] = uri
             }
             val keepAllSourceIcons = request.iconPackageNames.isEmpty()
             val installedIconNames = request.iconPackageNames
                 .asSequence()
-                .map { it.removeSuffix(".png").lowercase() }
+                .map(::normalizeHwtIconKey)
                 .flatMap { sequenceOf("$it.png", "$it.png.png") }
                 .toSet()
 
@@ -588,11 +667,7 @@ class HwtExporter(
             }
         }
 
-    private fun isZipData(bytes: ByteArray): Boolean = bytes.size >= 4 &&
-        bytes[0] == 0x50.toByte() && bytes[1] == 0x4b.toByte() &&
-        ((bytes[2] == 0x03.toByte() && bytes[3] == 0x04.toByte()) ||
-            (bytes[2] == 0x05.toByte() && bytes[3] == 0x06.toByte()) ||
-            (bytes[2] == 0x07.toByte() && bytes[3] == 0x08.toByte()))
+    private fun isZipData(bytes: ByteArray): Boolean = isHwtZipPayload(bytes)
 
     private fun buildFontSources(request: ExportRequest): Map<String, Uri> {
         val result = linkedMapOf<String, Uri>()

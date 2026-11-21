@@ -72,7 +72,7 @@ fun ExportPage(
     if (state.exporting) {
         Spacer(Modifier.height(12.dp))
         CircularProgressIndicator()
-        Text("${state.exportProgress.first} / ${state.exportProgress.second} paket işlendi")
+        Text("${state.exportProgress.first} / ${state.exportProgress.second} dosya hazırlandı")
     }
     state.exportResult?.let {
         Spacer(Modifier.height(12.dp))
