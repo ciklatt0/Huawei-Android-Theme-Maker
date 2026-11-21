@@ -42,16 +42,25 @@ internal fun popupDecorationBackground(decoration: PopupDecoration?, globalSurfa
     decoration?.backgroundColor?.takeIf { it.isNotBlank() }
         ?: globalSurface?.takeIf { it.isNotBlank() }
 
-/** Normalized (lowercase) font paths used by the Huawei export pipeline. */
+/** Huawei/EMUI bu font girdilerini birebir bu casing ile arar. */
 internal fun hwtFontSourcePaths(regularSelected: Boolean, boldSelected: Boolean): List<String> = buildList {
     if (regularSelected) {
-        add("fonts/roboto-regular.ttf")
-        add("fonts/droidsans.ttf")
+        add("fonts/Roboto-Regular.ttf")
+        add("fonts/DroidSans.ttf")
     }
     if (boldSelected) {
-        add("fonts/roboto-bold.ttf")
-        add("fonts/droidsans-bold.ttf")
+        add("fonts/Roboto-Bold.ttf")
+        add("fonts/DroidSans-Bold.ttf")
     }
+}
+
+/** Lowercase lookup key -> EMUI'nin beklediği gerçek ZIP giriş adı. */
+internal fun hwtFontEntryName(normalizedPath: String): String = when (normalizedPath.lowercase()) {
+    "fonts/roboto-regular.ttf" -> "fonts/Roboto-Regular.ttf"
+    "fonts/droidsans.ttf" -> "fonts/DroidSans.ttf"
+    "fonts/roboto-bold.ttf" -> "fonts/Roboto-Bold.ttf"
+    "fonts/droidsans-bold.ttf" -> "fonts/DroidSans-Bold.ttf"
+    else -> normalizedPath
 }
 
 /** Patches the source description instead of generating a new one from scratch. */
@@ -674,10 +683,10 @@ class HwtExporter(
         val regular = request.regularFont ?: request.boldFont
         val bold = request.boldFont ?: request.regularFont
         regular?.let { uri ->
-            hwtFontSourcePaths(regularSelected = true, boldSelected = false).forEach { result[it] = uri }
+            hwtFontSourcePaths(regularSelected = true, boldSelected = false).forEach { result[it.lowercase()] = uri }
         }
         bold?.let { uri ->
-            hwtFontSourcePaths(regularSelected = false, boldSelected = true).forEach { result[it] = uri }
+            hwtFontSourcePaths(regularSelected = false, boldSelected = true).forEach { result[it.lowercase()] = uri }
         }
         return result
     }
@@ -696,7 +705,7 @@ class HwtExporter(
         var written = 0
         fontSources.forEach { (path, uri) ->
             if (path !in copied) {
-                writeFromUri(zip, path, uri)
+                writeFromUri(zip, hwtFontEntryName(path), uri)
                 copied += path
                 written++
             }

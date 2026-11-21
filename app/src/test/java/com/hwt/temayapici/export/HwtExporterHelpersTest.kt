@@ -10,15 +10,17 @@ import org.junit.Test
 
 class HwtExporterHelpersTest {
     @Test
-    fun fontSourcePathsAreCanonicalLowercase() {
+    fun fontSourcePathsUseHuaweiCasing() {
         assertEquals(
-            listOf("fonts/roboto-regular.ttf", "fonts/droidsans.ttf"),
+            listOf("fonts/Roboto-Regular.ttf", "fonts/DroidSans.ttf"),
             hwtFontSourcePaths(regularSelected = true, boldSelected = false),
         )
         assertEquals(
-            listOf("fonts/roboto-bold.ttf", "fonts/droidsans-bold.ttf"),
+            listOf("fonts/Roboto-Bold.ttf", "fonts/DroidSans-Bold.ttf"),
             hwtFontSourcePaths(regularSelected = false, boldSelected = true),
         )
+        assertEquals("fonts/Roboto-Regular.ttf", hwtFontEntryName("fonts/roboto-regular.ttf"))
+        assertEquals("fonts/DroidSans-Bold.ttf", hwtFontEntryName("fonts/DroidSans-Bold.ttf".lowercase()))
     }
 
     @Test
