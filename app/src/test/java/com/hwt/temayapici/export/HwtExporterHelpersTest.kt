@@ -126,13 +126,14 @@ class HwtExporterHelpersTest {
 
     @Test
     fun popupDecorationWithoutColorNeverFallsBackToWhite() {
+        // Global yüzey rengi asla düşmez; sadece kendi rengi varsa kullanılır.
         assertNull(popupDecorationBackground(PopupDecoration(), null))
-        assertEquals("#FF112233", popupDecorationBackground(PopupDecoration(), "#FF112233"))
+        assertNull(popupDecorationBackground(PopupDecoration(), "#FF112233"))
         assertEquals(
             "#FF445566",
             popupDecorationBackground(PopupDecoration(backgroundColor = "#FF445566"), "#FF112233"),
         )
-        // Kullanıcının bilinçli beyaz seçimi korunur; sadece varsayılan beyaz kaldırıldı.
+        // Kullanıcının bilinçli beyaz seçimi korunur.
         assertEquals("#FFFFFFFF", popupDecorationBackground(PopupDecoration(backgroundColor = "#FFFFFFFF"), null))
     }
 

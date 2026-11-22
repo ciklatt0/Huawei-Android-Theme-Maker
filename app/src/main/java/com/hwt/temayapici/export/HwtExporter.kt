@@ -75,10 +75,9 @@ internal fun <T> MutableMap<String, T>.removeIgnoringCase(key: String): T? {
     return remove(matchingKey)
 }
 
-/** Kutucuk rengi varsa global yüzeyi ezer; yoksa orijinal drawable korunur. */
+/** Belirli bir kutucuğa özel rengi döndürür; yoksa null (global yüzey kullanılmaz). */
 internal fun popupDecorationBackground(decoration: PopupDecoration?, globalSurface: String?): String? =
     decoration?.backgroundColor?.takeIf { it.isNotBlank() }
-        ?: globalSurface?.takeIf { it.isNotBlank() }
 
 /** Huawei/EMUI bu font girdilerini birebir bu casing ile arar. */
 internal fun hwtFontSourcePaths(regularSelected: Boolean, boldSelected: Boolean): List<String> = buildList {
@@ -508,8 +507,12 @@ class HwtExporter(
         )
     }
 
-    private fun <T> Map<String, T>.valueForPath(path: String): T? =
-        this[path] ?: entries.firstOrNull { it.key.equals(path, ignoreCase = true) }?.value
+    private fun <T> Map<String, T>.valueForPath(path: String): T? {
+        val baseName = path.substringAfterLast('/')
+        return this[path] ?: entries.firstOrNull {
+            it.key.equals(path, ignoreCase = true) || it.key.equals(baseName, ignoreCase = true)
+        }?.value
+    }
 
     private fun rewriteComponent(component: TemplateComponent, request: ExportRequest): ByteArray =
         ByteArrayOutputStream().use { output ->
@@ -549,13 +552,12 @@ class HwtExporter(
                                     // Renk yoksa orijinal drawable çizilir, beyaz kart üretilmez.
                                     val decorationBackground = popupDecorationBackground(
                                         decoration = decoration,
-                                        globalSurface = request.popupColorOverrides[PopupColorGroup.SURFACE],
+                                        globalSurface = null,
                                     )
-                                    val decorationCorners = request.popupCornerImages + decoration?.cornerImages.orEmpty()
+                                    val decorationCorners = decoration?.cornerImages.orEmpty()
                                     val hasDecoration = decoration != null &&
                                         (decorationBackground != null || decorationCorners.isNotEmpty())
-                                    val hasPopupFrame = request.popupColorOverrides.containsKey(PopupColorGroup.SURFACE) ||
-                                        request.popupCornerImages.isNotEmpty() || hasDecoration
+                                    val hasPopupFrame = hasDecoration || decorationCorners.isNotEmpty()
                                     val bytes: ByteArray? = when {
                                         entry.name.endsWith("theme.xml", true) -> ThemeXml.apply(
                                             xml = originalBytes.toString(Charsets.UTF_8),
