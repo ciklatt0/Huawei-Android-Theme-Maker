@@ -228,6 +228,8 @@ class HwtExporter(
 
                 var wroteDescription = false
                 var wroteIcons = false
+                var homeWallpaperWritten = false
+                var lockWallpaperWritten = false
                 var fallbackDescription: ByteArray? = null
                 val writtenOuterEntries = linkedSetOf<String>()
 
@@ -250,10 +252,10 @@ class HwtExporter(
                                 val isDescription = outputName.equals("description.xml", ignoreCase = true)
                                 val isFonts = outputName.equals("fonts/", ignoreCase = true) ||
                                     outputName.startsWith("fonts/", ignoreCase = true)
-                                val isHomeWallpaper = request.homeWallpaper != null &&
-                                    sourceScan.homeWallpaperEntry?.equals(name, ignoreCase = true) == true
-                                val isLockWallpaper = request.lockWallpaper != null &&
-                                    sourceScan.lockWallpaperEntry?.equals(name, ignoreCase = true) == true
+                                val isHomeWallpaperEntry = outputName.startsWith("wallpaper/", ignoreCase = true) &&
+                                    outputName.contains("home_wallpaper", ignoreCase = true)
+                                val isLockWallpaperEntry = outputName.startsWith("wallpaper/", ignoreCase = true) &&
+                                    outputName.contains("unlock_wallpaper", ignoreCase = true)
                                 when {
                                     isDescription -> {
                                         if (wroteDescription) {
@@ -343,25 +345,39 @@ class HwtExporter(
                                         }
                                     }
 
-                                    isHomeWallpaper -> {
-                                        val original = baseArchive.readBytes()
-                                        val wallpaper = requireNotNull(request.homeWallpaper)
-                                        // Aynı girdi adını koru; EMUI duvar kâğıdını
-                                        // uzantıya göre değil HWT içindeki yola göre arar.
-                                        writeHwt(
-                                            name,
-                                            imageTransformer.replacementFor(wallpaper, original, name),
-                                        )
+                                    isHomeWallpaperEntry -> {
+                                        if (request.homeWallpaper != null) {
+                                            val original = baseArchive.readBytes()
+                                            val wallpaper = requireNotNull(request.homeWallpaper)
+                                            // Aynı girdi adını koru; EMUI duvar kâğıdını
+                                            // uzantıya göre değil HWT içindeki yola göre arar.
+                                            writeHwt(
+                                                name,
+                                                imageTransformer.replacementFor(wallpaper, original, name),
+                                            )
+                                            homeWallpaperWritten = true
+                                        } else {
+                                            // Kullanıcı duvar kâğıdı seçmemişse orijinali yaz
+                                            val bytes = baseArchive.readBytes()
+                                            writeHwt(outputName, bytes)
+                                        }
                                         markComplete()
                                     }
 
-                                    isLockWallpaper -> {
-                                        val original = baseArchive.readBytes()
-                                        val wallpaper = requireNotNull(request.lockWallpaper)
-                                        writeHwt(
-                                            name,
-                                            imageTransformer.replacementFor(wallpaper, original, name),
-                                        )
+                                    isLockWallpaperEntry -> {
+                                        if (request.lockWallpaper != null) {
+                                            val original = baseArchive.readBytes()
+                                            val wallpaper = requireNotNull(request.lockWallpaper)
+                                            writeHwt(
+                                                name,
+                                                imageTransformer.replacementFor(wallpaper, original, name),
+                                            )
+                                            lockWallpaperWritten = true
+                                        } else {
+                                            // Kullanıcı duvar kâğıdı seçmemişse orijinali yaz
+                                            val bytes = baseArchive.readBytes()
+                                            writeHwt(outputName, bytes)
+                                        }
                                         markComplete()
                                     }
 
@@ -392,7 +408,7 @@ class HwtExporter(
                     fontSources = fontSources,
                     copied = copiedFontPaths,
                 ).let(::markComplete)
-                if (request.homeWallpaper != null && sourceScan.homeWallpaperEntry == null) {
+                if (request.homeWallpaper != null && !homeWallpaperWritten) {
                     val path = "wallpaper/home_wallpaper_0.${extensionFor(request.homeWallpaper!!, "png")}"
                     writeHwt(path, imageTransformer.replacementFor(
                         request.homeWallpaper!!,
@@ -402,7 +418,7 @@ class HwtExporter(
                     ))
                     markComplete()
                 }
-                if (request.lockWallpaper != null && sourceScan.lockWallpaperEntry == null) {
+                if (request.lockWallpaper != null && !lockWallpaperWritten) {
                     val path = "wallpaper/unlock_wallpaper_0.${extensionFor(request.lockWallpaper!!, "jpg")}"
                     writeHwt(path, imageTransformer.replacementFor(
                         request.lockWallpaper!!,
