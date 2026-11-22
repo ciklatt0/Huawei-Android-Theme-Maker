@@ -10,9 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hwt.temayapici.editor.EditorState
-import com.hwt.temayapici.editor.PopupElementCornerSelection
 import com.hwt.temayapici.model.PopupColorGroup
 import com.hwt.temayapici.model.PopupCorner
 import com.hwt.temayapici.model.PopupDecoration
@@ -48,68 +48,134 @@ fun PopupPage(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text("Tüm uygulama ve framework pop-up'larına ortak tasarım uygulanır.")
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Pop-up Ayarları",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Her pop-up için ayrı arka plan rengi ve köşe fotoğrafı seçebilirsiniz. " +
+                        "Boş bırakılan alanlar orijinal drawable'ı korur.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         item {
-            Text("Kutu arka plan rengi", fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            PopupColorField(state, PopupColorGroup.SURFACE)
-        }
-        item {
-            Text("Köşe görselleri", fontWeight = FontWeight.SemiBold)
-            Text("Seçilen fotoğraflar referanstaki gibi ortak pop-up kutusunun kenarlarına yerleştirilir.")
-        }
-        items(PopupCorner.entries, key = { it.name }) { corner ->
-            val selected = state.popupCornerImages.containsKey(corner)
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(corner.title, fontWeight = FontWeight.SemiBold)
-                        Text(if (selected) "Fotoğraf seçildi" else "Fotoğraf seçilmedi")
-                    }
-                    OutlinedButton(onClick = { chooseCorner(corner) }) {
-                        Text(if (selected) "Değiştir" else "Fotoğraf seç")
-                    }
-                    if (selected) {
-                        Spacer(Modifier.width(6.dp))
-                        OutlinedButton(onClick = { state.popupCornerImages.remove(corner) }) { Text("Kaldır") }
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Köşe fotoğrafları (genel)",
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PopupCorner.entries.forEach { corner ->
+                        val selected = state.popupCornerImages.containsKey(corner)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                corner.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            OutlinedButton(
+                                onClick = { chooseCorner(corner) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (selected) "Değiştir" else "Seç")
+                            }
+                            if (selected) {
+                                TextButton(
+                                    onClick = { state.popupCornerImages.remove(corner) },
+                                ) {
+                                    Text("Kaldır")
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        item { Text("Diğer pop-up renkleri", fontWeight = FontWeight.SemiBold) }
-        PopupColorGroup.entries.filterNot { it == PopupColorGroup.SURFACE }.forEach { group ->
-            item(key = "popup-color-${group.name}") { PopupColorField(state, group) }
-        }
         item { HorizontalDivider() }
         item {
-            Text("Kare düzenleyicisi (${filteredDrawables.size}/${state.popupTargets.size})", fontWeight = FontWeight.SemiBold)
-            Text("Her kaynakta yalnızca yuvarlatılmış kare rengi ve dört köşe fotoğrafı düzenlenir.")
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Kare düzenleyicisi (${filteredDrawables.size}/${state.popupTargets.size})",
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Her görsel için arka plan rengi ve köşe fotoğrafı seçin.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         item {
             OutlinedTextField(
                 value = drawableFilter,
                 onValueChange = { drawableFilter = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 label = { Text("Paket veya görsel ara") },
                 singleLine = true,
             )
         }
-        items(filteredDrawables, key = { popupImageKey(it.componentEntryName, it.resourcePath) }) { target ->
+        items(
+            count = filteredDrawables.size,
+            key = { index -> popupImageKey(filteredDrawables[index].componentEntryName, filteredDrawables[index].resourcePath) },
+        ) { index ->
+            val target = filteredDrawables[index]
             val key = popupImageKey(target.componentEntryName, target.resourcePath)
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(target.componentEntryName, fontWeight = FontWeight.SemiBold)
-                        Text(target.resourcePath, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    OutlinedButton(onClick = { editDrawable(target) }) {
-                        Text(if (state.popupDecorations.containsKey(key)) "Düzenle" else "Kareyi düzenle")
+            val hasDecoration = state.popupDecorations.containsKey(key)
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(target.componentEntryName, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                target.resourcePath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { editDrawable(target) },
+                            modifier = Modifier.width(120.dp),
+                        ) {
+                            Text(if (hasDecoration) "Düzenle" else "Düzenle")
+                        }
                     }
                 }
+            }
+        }
+        if (filteredDrawables.isEmpty() && drawableFilter.isNotBlank()) {
+            item {
+                Text(
+                    "Eşleşen görsel bulunamadı.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(14.dp),
+                )
             }
         }
     }
@@ -126,59 +192,86 @@ fun PopupDrawableEditor(
     val decoration = state.popupDecorations[key] ?: PopupDecoration()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            OutlinedButton(onClick = onBack) { Text("Görsel listesine dön") }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = onBack) { Text("Geri") }
+                Spacer(Modifier.weight(1f))
+                Text(target.componentEntryName, fontWeight = FontWeight.SemiBold)
+            }
         }
         item {
-            Text(target.componentEntryName, fontWeight = FontWeight.SemiBold)
-            Text(target.resourcePath)
+            Text(target.resourcePath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 14.dp))
+        }
+        item { HorizontalDivider() }
+        item {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Kutu arka plan rengi", fontWeight = FontWeight.SemiBold)
+                HexColorField(
+                    value = decoration.backgroundColor.orEmpty(),
+                    onValueChange = { color ->
+                        state.popupDecorations[key] = decoration.copy(
+                            backgroundColor = color.takeIf { it.isNotBlank() },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Renk kodu") },
+                    supportingText = { Text("Boş bırakırsan orijinal drawable korunur.") },
+                    singleLine = true,
+                )
+            }
         }
         item {
-            Text("Kare düzenleyicisi", fontWeight = FontWeight.SemiBold)
-            Text("Asıl drawable görseli değiştirilmez. Yalnızca arka plandaki yuvarlatılmış kare ve seçtiğiniz köşe fotoğrafları yazılır.")
-        }
-        item {
-            HexColorField(
-                value = decoration.backgroundColor.orEmpty(),
-                onValueChange = { color ->
-                    state.popupDecorations[key] = decoration.copy(
-                        backgroundColor = color.takeIf { it.isNotBlank() },
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Kutu arka plan rengi") },
-                supportingText = { Text("Boş bırakırsan orijinal drawable korunur.") },
-                singleLine = true,
-            )
-        }
-        item { Text("Köşe fotoğrafları", fontWeight = FontWeight.SemiBold) }
-        items(PopupCorner.entries, key = { it.name }) { corner ->
-            val selected = decoration.cornerImages.containsKey(corner)
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(corner.title, fontWeight = FontWeight.SemiBold)
-                        Text(if (selected) "Fotoğraf seçildi" else "Fotoğraf seçilmedi")
-                    }
-                    OutlinedButton(onClick = { chooseCorner(target, corner) }) {
-                        Text(if (selected) "Değiştir" else "Fotoğraf seç")
-                    }
-                    if (selected) {
-                        Spacer(Modifier.width(6.dp))
-                        OutlinedButton(onClick = {
-                            state.popupDecorations[key] = decoration.copy(
-                                cornerImages = decoration.cornerImages - corner,
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Köşe fotoğrafları", fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PopupCorner.entries.forEach { corner ->
+                        val selected = decoration.cornerImages.containsKey(corner)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                corner.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
                             )
-                        }) { Text("Kaldır") }
+                            OutlinedButton(
+                                onClick = { chooseCorner(target, corner) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (selected) "Değiştir" else "Seç")
+                            }
+                            if (selected) {
+                                TextButton(
+                                    onClick = {
+                                        state.popupDecorations[key] = decoration.copy(
+                                            cornerImages = decoration.cornerImages - corner,
+                                        )
+                                    },
+                                ) {
+                                    Text("Kaldır")
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
         if (state.popupDecorations.containsKey(key)) {
             item {
-                OutlinedButton(onClick = { state.popupDecorations.remove(key) }) {
+                OutlinedButton(
+                    onClick = { state.popupDecorations.remove(key) },
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                ) {
                     Text("Özgün drawable'a dön")
                 }
             }
