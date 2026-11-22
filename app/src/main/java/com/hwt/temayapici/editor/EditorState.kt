@@ -36,7 +36,8 @@ class EditorState {
     var systemUiDrawables by mutableStateOf<List<String>>(emptyList())
 
     var title by mutableStateOf("Yeni Tema")
-    var author by mutableStateOf("")
+    // Yazar el ile girilmiyor; her temada otomatik olarak bu isim yazılır.
+    var author by mutableStateOf("littleottomanciklat")
     var version by mutableStateOf("12.0.0")
     var homeWallpaper by mutableStateOf<Uri?>(null)
     var lockWallpaper by mutableStateOf<Uri?>(null)

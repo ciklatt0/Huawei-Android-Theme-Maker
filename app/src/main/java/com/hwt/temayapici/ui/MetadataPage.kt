@@ -86,15 +86,6 @@ fun MetadataPage(
         }
         item {
             OutlinedTextField(
-                value = state.author,
-                onValueChange = { state.author = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Yazar") },
-                singleLine = true,
-            )
-        }
-        item {
-            OutlinedTextField(
                 value = state.version,
                 onValueChange = { state.version = it },
                 modifier = Modifier.fillMaxWidth(),
