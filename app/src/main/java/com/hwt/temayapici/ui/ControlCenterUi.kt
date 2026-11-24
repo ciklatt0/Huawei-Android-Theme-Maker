@@ -55,6 +55,7 @@ import com.hwt.temayapici.editor.controlCenterTargets
 import com.hwt.temayapici.editor.matchTileDrawables
 import com.hwt.temayapici.editor.resolvedMediaImageTargets
 import com.hwt.temayapici.editor.resolvedVolumePopupTargets
+import com.hwt.temayapici.editor.resolvedVolumeSliderTrackTargets
 import com.hwt.temayapici.editor.resolvedVolumeThumbTargets
 import com.hwt.temayapici.editor.setControlCenterColor
 import com.hwt.temayapici.editor.volumeColorSpecs
@@ -218,6 +219,7 @@ fun VolumePopupEditor(
     chooseImage: (String, List<String>) -> Unit,
 ) {
     val colorSpecs = volumeColorSpecs(themes)
+    val trackTargets = resolvedVolumeSliderTrackTargets(themes, state.systemUiDrawables)
     val thumbTargets = resolvedVolumeThumbTargets(themes, state.systemUiDrawables)
     val popupTargets = resolvedVolumePopupTargets(state.popupTargets)
     Card(Modifier.fillMaxWidth()) {
@@ -239,7 +241,11 @@ fun VolumePopupEditor(
                     label = { Text(spec.title) },
                 )
             }
-            Text("Ses çubuğu noktası", fontWeight = FontWeight.SemiBold)
+            Text("Ses çubuğu arkaplanı (boş / inaktif)", fontWeight = FontWeight.SemiBold)
+            trackTargets.forEach { target ->
+                ControlCenterImageTargetRow(state, target, chooseImage)
+            }
+            Text("Ses çubuğu noktası (hareket / aktif)", fontWeight = FontWeight.SemiBold)
             thumbTargets.forEach { target ->
                 ControlCenterImageTargetRow(state, target, chooseImage)
             }

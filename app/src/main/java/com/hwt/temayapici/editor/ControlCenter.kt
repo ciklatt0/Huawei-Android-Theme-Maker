@@ -256,11 +256,17 @@ data class ControlCenterImageTarget(val component: String, val path: String)
 
 private val MEDIA_IMAGE_PATTERN = Regex(
     "(?i)(media_center|media|music|album|artwork|cover|control_center).*(bg|background|card|panel)|" +
-        "(bg|background|card|panel).*(media|music|album|control_center)",
+        "(bg|background|card|panel).*(media|music|album|control_center)|" +
+        "(?i)(music_bg|media_bg|album_bg|control_center_bg|music_panel|media_panel)",
 )
 private val VOLUME_THUMB_PATTERN = Regex(
     "(?i)(ic_seekbar_thumb|hwseekbar_slider_selector_thumb_emui|" +
-        "scrubber_control_(normal|pressed|disabled)_emui|volume.*(thumb|knob|dot))",
+        "scrubber_control_(normal|pressed|disabled)_emui|volume.*(thumb|knob|dot)|" +
+        "volume.*(slider|seekbar).*thumb)",
+)
+private val VOLUME_SLIDER_TRACK_PATTERN = Regex(
+    "(?i)(volume|seekbar|slider).*(track|progress|back|background|line|bar)|" +
+        "(track|progress|back|background|line|bar).*(volume|seekbar|slider)",
 )
 private val VOLUME_POPUP_PATTERN = Regex("(?i)volume|sound|audio|ringer|vibrate")
 private const val FRAMEWORK_HWEXT_COMPONENT = "framework-res-hwext"
@@ -310,6 +316,24 @@ fun resolvedVolumeThumbTargets(
         ControlCenterImageTarget(SYSTEM_UI_COMPONENT, "res/drawable-xxhdpi/ic_seekbar_thumb.png"),
         ControlCenterImageTarget(FRAMEWORK_HWEXT_COMPONENT, "res/drawable-xxhdpi/scrubber_control_normal_emui.png"),
     )
+}.dedupeImageTargets()
+
+fun resolvedVolumeSliderTrackTargets(
+    themes: List<AppThemeInfo>,
+    systemUiDrawables: List<String>,
+): List<ControlCenterImageTarget> = buildList {
+    systemUiDrawables.forEach { path ->
+        if (VOLUME_SLIDER_TRACK_PATTERN.containsMatchIn(path)) {
+            add(ControlCenterImageTarget(SYSTEM_UI_COMPONENT, path))
+        }
+    }
+    themes.forEach { theme ->
+        theme.backgroundResources.forEach { path ->
+            if (VOLUME_SLIDER_TRACK_PATTERN.containsMatchIn(path)) {
+                add(ControlCenterImageTarget(theme.component.hwtEntryName, path))
+            }
+        }
+    }
 }.dedupeImageTargets()
 
 fun resolvedVolumePopupTargets(popupTargets: List<PopupImageTarget>): List<ControlCenterImageTarget> = buildList {
