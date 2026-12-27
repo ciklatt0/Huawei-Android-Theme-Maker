@@ -13,7 +13,6 @@ import android.util.Size
 import com.hwt.temayapici.model.AppThemeInfo
 import com.hwt.temayapici.model.LauncherIconSlot
 import com.hwt.temayapici.model.TemplateComponent
-import com.hwt.temayapici.model.ThemeBrand
 
 fun queryLauncherSlots(context: Context): List<LauncherIconSlot> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -55,11 +54,11 @@ fun appTitle(app: AppThemeInfo): String = app.displayName
     ?: app.component.hwtEntryName
 
 /**
- * İkon arşivlerindeki birincil anahtar uygulama paketidir. Huawei'de ayrıca
- * launcher aktivitesinin tam adı da (`entryName`) aynı görselle yazılır;
- * çünkü EMUI bazı kısayolları aktivite adına göre çözer.
+ * İkon arşivlerindeki birincil anahtar uygulama paketidir. Launcher
+ * aktivitesinin tam adı da (`entryName`) aynı görselle yazılır; çünkü EMUI
+ * bazı kısayolları aktivite adına göre çözer.
  */
-fun iconOverrideKey(slot: LauncherIconSlot, brand: ThemeBrand): String = slot.packageName
+fun iconOverrideKey(slot: LauncherIconSlot): String = slot.packageName
 
 fun isOpenTypeFont(context: Context, uri: Uri): Boolean = runCatching {
     val header = ByteArray(4)
@@ -116,32 +115,6 @@ fun drawableToBitmap(drawable: Drawable, targetSize: Int): Bitmap {
         drawable.draw(android.graphics.Canvas(bitmap))
     }
 }
-
-/** Reads one drawable bitmap out of a theme component archive. */
-fun decodeThemeDrawable(
-    repository: com.hwt.temayapici.data.ThemeRepository,
-    components: List<TemplateComponent>,
-    componentEntryName: String,
-    resourcePath: String,
-): Bitmap? = runCatching {
-    val component = components.firstOrNull {
-        it.hwtEntryName.equals(componentEntryName, ignoreCase = true)
-    } ?: return@runCatching null
-    repository.openComponent(component).use { input ->
-        java.util.zip.ZipInputStream(input).use { archive ->
-            var entry = archive.nextEntry
-            while (entry != null) {
-                if (!entry.isDirectory && entry.name == resourcePath) {
-                    val bytes = archive.readBytes()
-                    return@runCatching BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                }
-                archive.closeEntry()
-                entry = archive.nextEntry
-            }
-            null
-        }
-    }
-}.getOrNull()
 
 /**
  * Seçili duvar kağıtlarını Theme Manager'a ihtiyaç duymadan doğrudan

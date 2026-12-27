@@ -83,12 +83,6 @@ data class ExportRequest(
     val boldFont: Uri?,
     val homeWallpaper: Uri?,
     val lockWallpaper: Uri?,
-    /** Complete user-owned Xiaomi plug-in archives, keyed by their family. */
-    val xiaomiPluginArchiveOverrides: Map<XiaomiPluginKind, Uri> = emptyMap(),
-    /** Individual files inside nested Xiaomi plug-in archives. */
-    val xiaomiPluginFileOverrides: Map<String, Uri> = emptyMap(),
-    /** Individual XML color overrides: outer\u0000innerPath\u0003colorName. */
-    val xiaomiPluginColorOverrides: Map<String, String> = emptyMap(),
     /** Installed launcher packages/activities; keeps exported icon archives small. */
     val iconPackageNames: Set<String> = emptySet(),
 )

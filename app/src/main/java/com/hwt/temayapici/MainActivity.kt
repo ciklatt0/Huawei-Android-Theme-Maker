@@ -60,7 +60,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,35 +82,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hwt.temayapici.data.TemplateRepository
-import com.hwt.temayapici.data.MtzRepository
 import com.hwt.temayapici.data.ThemeRepository
 import com.hwt.temayapici.export.HuaweiThemesStorage
 import com.hwt.temayapici.export.HwtExporter
-import com.hwt.temayapici.export.MtzExporter
-import com.hwt.temayapici.export.XiaomiThemesStorage
 import com.hwt.temayapici.model.AppThemeInfo
-import com.hwt.temayapici.model.ExportRequest
 import com.hwt.temayapici.model.LauncherIconSlot
 import com.hwt.temayapici.model.PopupColorGroup
 import com.hwt.temayapici.model.PopupCorner
 import com.hwt.temayapici.model.PopupDecoration
 import com.hwt.temayapici.model.PopupImageTarget
 import com.hwt.temayapici.model.TemplateComponent
-import com.hwt.temayapici.model.ThemeColor
-import com.hwt.temayapici.model.ThemeBrand
-import com.hwt.temayapici.model.ThemeMetadata
 import com.hwt.temayapici.model.IconFrameStyle
-import com.hwt.temayapici.model.XiaomiPluginKind
-import com.hwt.temayapici.model.XiaomiPluginResource
-import com.hwt.temayapici.model.XiaomiPluginTarget
 import com.hwt.temayapici.util.appBackgroundKey
 import com.hwt.temayapici.util.colorOverrideKey
 import com.hwt.temayapici.util.hexToHsva
 import com.hwt.temayapici.util.hsvaToColor
 import com.hwt.temayapici.util.hsvaToHex
 import com.hwt.temayapici.editor.AppBackgroundSelection
-import com.hwt.temayapici.editor.ControlCenterColorSpec
-import com.hwt.temayapici.editor.ControlCenterHitTarget
 import com.hwt.temayapici.editor.EditorPage
 import com.hwt.temayapici.editor.EditorState
 import com.hwt.temayapici.editor.FontSelection
@@ -120,10 +107,6 @@ import com.hwt.temayapici.editor.PopupElementCornerSelection
 import com.hwt.temayapici.editor.appTitle
 import com.hwt.temayapici.editor.applyWallpapersDirectly
 import com.hwt.temayapici.editor.asExportRequest
-import com.hwt.temayapici.editor.controlCenterColor
-import com.hwt.temayapici.editor.controlCenterHitTargets
-import com.hwt.temayapici.editor.controlCenterTargets
-import com.hwt.temayapici.editor.decodeThemeDrawable
 import com.hwt.temayapici.editor.iconOverrideKey
 import com.hwt.temayapici.editor.invalidColorEntries
 import com.hwt.temayapici.editor.isOpenTypeFont
@@ -132,7 +115,6 @@ import com.hwt.temayapici.editor.launcherIconBitmap
 import com.hwt.temayapici.editor.queryLauncherSlots
 import com.hwt.temayapici.editor.resolveApplicationLabels
 import com.hwt.temayapici.editor.selectedIconBitmap
-import com.hwt.temayapici.editor.setControlCenterColor
 import com.hwt.temayapici.ui.common.AlphaSlider
 import com.hwt.temayapici.ui.common.ColorPickerDialog
 import com.hwt.temayapici.ui.common.FileChoice
@@ -153,8 +135,6 @@ import com.hwt.temayapici.ui.MetadataPage
 import com.hwt.temayapici.ui.PopupColorField
 import com.hwt.temayapici.ui.PopupDrawableEditor
 import com.hwt.temayapici.ui.PopupPage
-import com.hwt.temayapici.ui.XiaomiPluginEditor
-import com.hwt.temayapici.ui.XiaomiPluginsPage
 import com.hwt.temayapici.util.HOME_WALLPAPER_TOKEN
 import com.hwt.temayapici.util.Hsva
 import com.hwt.temayapici.util.LOCK_WALLPAPER_TOKEN
@@ -166,23 +146,10 @@ import com.hwt.temayapici.util.parseHexColor
 import com.hwt.temayapici.util.popupImageKey
 import com.hwt.temayapici.util.themeFileName
 import com.hwt.temayapici.util.themeFolderLabel
-import com.hwt.temayapici.util.xiaomiPluginColorKey
-import com.hwt.temayapici.util.xiaomiPluginFileKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-
-/** Each installed app is hardcoded to one theme family; no in-app brand switch. */
-private fun buildBrand(): ThemeBrand =
-    runCatching { ThemeBrand.valueOf(BuildConfig.BUILD_BRAND) }.getOrDefault(ThemeBrand.HUAWEI)
-
-private fun applyBrandDefaults(state: EditorState, brand: ThemeBrand) {
-    state.brand = brand
-    state.title = "Yeni ${brand.shortFormatName} Tema"
-    // MIUI description.xml uses schema version 1.0, EMUI uses the package version.
-    state.version = if (brand == ThemeBrand.HUAWEI) "12.0.0" else "1.0"
-}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -200,15 +167,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HwtThemeApp() {
     val context = LocalContext.current
-    val brand = remember { buildBrand() }
     var repository by remember { mutableStateOf<ThemeRepository?>(null) }
-    val state = remember { EditorState().apply { applyBrandDefaults(this, brand) } }
+    val state = remember { EditorState() }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var page by remember { mutableStateOf(EditorPage.METADATA) }
     var selectedApp by remember { mutableStateOf<AppThemeInfo?>(null) }
     var selectedAppPopupDrawable by remember { mutableStateOf<PopupImageTarget?>(null) }
-    var selectedXiaomiPlugin by remember { mutableStateOf<XiaomiPluginTarget?>(null) }
     var pendingAppBackground by remember { mutableStateOf<AppBackgroundSelection?>(null) }
     var pendingControlCenterImage by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var pendingPopupImagePath by remember { mutableStateOf<String?>(null) }
@@ -216,8 +181,6 @@ private fun HwtThemeApp() {
     var pendingPopupElementCorner by remember { mutableStateOf<PopupElementCornerSelection?>(null) }
     var pendingIconSlot by remember { mutableStateOf<LauncherIconSlot?>(null) }
     var pendingFont by remember { mutableStateOf<FontSelection?>(null) }
-    var pendingXiaomiPluginKind by remember { mutableStateOf<XiaomiPluginKind?>(null) }
-    var pendingXiaomiPluginFileKey by remember { mutableStateOf<String?>(null) }
     var fontError by remember { mutableStateOf<String?>(null) }
     var pendingThemeExportName by remember { mutableStateOf<String?>(null) }
     var autoSourcePermissionPending by remember { mutableStateOf(false) }
@@ -228,23 +191,17 @@ private fun HwtThemeApp() {
         }
         selectedApp = null
         selectedAppPopupDrawable = null
-        selectedXiaomiPlugin = null
         page = nextPage
         scope.launch { drawerState.close() }
     }
 
-    val wizardPages = if (brand == ThemeBrand.XIAOMI) {
-        EditorPage.entries
-    } else {
-        EditorPage.entries.filterNot { it == EditorPage.XIAOMI_PLUGINS }
-    }
+    val wizardPages = EditorPage.entries
     val wizardStepIndex = wizardPages.indexOf(page)
 
     BackHandler {
         when {
             drawerState.isOpen -> scope.launch { drawerState.close() }
             selectedAppPopupDrawable != null -> selectedAppPopupDrawable = null
-            selectedXiaomiPlugin != null -> selectedXiaomiPlugin = null
             selectedApp != null -> selectedApp = null
             wizardStepIndex > 0 -> navigateTo(wizardPages[wizardStepIndex - 1])
             else -> (context as? Activity)?.finishAndRemoveTask()
@@ -260,7 +217,7 @@ private fun HwtThemeApp() {
         }
     }
 
-    suspend fun loadSelectedTheme(sourceFile: File, selectedBrand: ThemeBrand) {
+    suspend fun loadSelectedTheme(sourceFile: File) {
         state.loading = true
         state.failure = null
         val result = runCatching {
@@ -270,24 +227,12 @@ private fun HwtThemeApp() {
                 require(sessionDirectory.mkdirs() || sessionDirectory.isDirectory) {
                     "Tema çalışma klasörü oluşturulamadı."
                 }
-                val workingSource = sessionDirectory.resolve("selected.${selectedBrand.fileExtension}")
-                val selectedRepository: ThemeRepository = when (selectedBrand) {
-                    ThemeBrand.HUAWEI -> {
-                        HuaweiThemesStorage.prepareWorkingCopy(sourceFile, workingSource)
-                        TemplateRepository.fromHwt(
-                            source = workingSource,
-                            componentDirectory = sessionDirectory.resolve("components"),
-                        )
-                    }
-
-                    ThemeBrand.XIAOMI -> {
-                        sourceFile.copyTo(workingSource, overwrite = true)
-                        MtzRepository.fromMtz(
-                            source = workingSource,
-                            componentDirectory = sessionDirectory.resolve("components"),
-                        )
-                    }
-                }
+                val workingSource = sessionDirectory.resolve("selected.hwt")
+                HuaweiThemesStorage.prepareWorkingCopy(sourceFile, workingSource)
+                val selectedRepository: ThemeRepository = TemplateRepository.fromHwt(
+                    source = workingSource,
+                    componentDirectory = sessionDirectory.resolve("components"),
+                )
                 val components = selectedRepository.loadComponents()
                 val allThemes = selectedRepository.scanThemes(components)
                 val themes = allThemes.filterNot { it.component.isFramework }
@@ -306,7 +251,6 @@ private fun HwtThemeApp() {
                     it.hwtEntryName.equals(SYSTEM_UI_COMPONENT, ignoreCase = true)
                 }
                 val loaded = LoadedTemplate(
-                    brand = selectedBrand,
                     components = components,
                     appThemes = (themes + popupOnlyApps).mapNotNull { app ->
                         labels[app.component.hwtEntryName]?.let { label -> app.copy(displayName = label) }
@@ -314,7 +258,6 @@ private fun HwtThemeApp() {
                     frameworkThemes = frameworkThemes,
                     popupTargets = popups,
                     launcherSlots = queryLauncherSlots(context),
-                    xiaomiPlugins = selectedRepository.scanXiaomiPlugins(),
                     systemUiDrawables = systemUi?.let(selectedRepository::scanDrawableBitmaps)
                         ?: emptyList(),
                 )
@@ -324,7 +267,6 @@ private fun HwtThemeApp() {
         result.onSuccess { (selectedRepository, loaded, sourceName) ->
             repository = selectedRepository
             state.clearPackageEdits()
-            state.brand = loaded.brand
             state.sourcePackageName = sourceName
             state.sourceLoaded = true
             state.components = loaded.components
@@ -332,11 +274,9 @@ private fun HwtThemeApp() {
             state.frameworkThemes = loaded.frameworkThemes
             state.popupTargets = loaded.popupTargets
             state.launcherSlots = loaded.launcherSlots
-            state.xiaomiPlugins = loaded.xiaomiPlugins
             state.systemUiDrawables = loaded.systemUiDrawables
             selectedApp = null
             selectedAppPopupDrawable = null
-            selectedXiaomiPlugin = null
         }.onFailure { error ->
             repository = null
             state.sourceLoaded = false
@@ -345,30 +285,24 @@ private fun HwtThemeApp() {
             state.appThemes = emptyList()
             state.frameworkThemes = emptyList()
             state.popupTargets = emptyList()
-            state.xiaomiPlugins = emptyList()
             state.systemUiDrawables = emptyList()
-            selectedXiaomiPlugin = null
             state.failure = error.message ?: "Tema paketi okunamadı."
         }
         state.loading = false
     }
 
     fun autoSelectCurrentTheme() {
-        val selectedBrand = brand
         scope.launch {
             state.loading = true
             val source = withContext(Dispatchers.IO) {
-                when (selectedBrand) {
-                    ThemeBrand.HUAWEI -> HuaweiThemesStorage.findCurrentHwt()
-                    ThemeBrand.XIAOMI -> XiaomiThemesStorage.findCurrentMtz()
-                }
+                HuaweiThemesStorage.findCurrentHwt()
             }
             if (source == null) {
                 state.loading = false
                 state.sourceLoaded = false
-                state.failure = "Telefonda erişilebilir bir ${selectedBrand.shortFormatName} paketi bulunamadı."
+                state.failure = "Telefonda erişilebilir bir HWT paketi bulunamadı."
             } else {
-                loadSelectedTheme(source, selectedBrand)
+                loadSelectedTheme(source)
             }
         }
     }
@@ -427,12 +361,12 @@ private fun HwtThemeApp() {
         uri?.let {
             acceptReadUri(it)
             pendingIconSlot?.let { slot ->
-                state.iconOverrides[iconOverrideKey(slot, brand)] = it
+                state.iconOverrides[iconOverrideKey(slot)] = it
                 // Huawei arşivleri aynı uygulamanın hem paket
                 // (com.x.y.png) hem aktivite
                 // (com.x.y.Activity.png) girdilerini taşır; launcher
                 // hangisine bakarsa baksın değişsin diye ikisini de yaz.
-                if (brand == ThemeBrand.HUAWEI && slot.entryName != slot.packageName) {
+                if (slot.entryName != slot.packageName) {
                     state.iconOverrides[slot.entryName] = it
                 }
             }
@@ -462,27 +396,10 @@ private fun HwtThemeApp() {
             pendingFont = null
         }
     }
-    val xiaomiPluginArchivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val kind = pendingXiaomiPluginKind
-        pendingXiaomiPluginKind = null
-        uri?.let {
-            acceptReadUri(it)
-            kind?.let { pluginKind -> state.xiaomiPluginArchiveOverrides[pluginKind] = it }
-        }
-    }
-    val xiaomiPluginFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val key = pendingXiaomiPluginFileKey
-        pendingXiaomiPluginFileKey = null
-        uri?.let {
-            acceptReadUri(it)
-            key?.let { resourceKey -> state.xiaomiPluginFileOverrides[resourceKey] = it }
-        }
-    }
     fun exportToTheme(fileName: String) {
         val activeRepository = repository
-        val selectedBrand = brand
         if (activeRepository == null || !state.sourceLoaded) {
-            state.exportResult = "Önce telefon markasını ve mevcut tema paketini seçin."
+            state.exportResult = "Önce mevcut HWT tema paketinin yüklenmesini bekleyin."
             return
         }
         scope.launch {
@@ -491,30 +408,15 @@ private fun HwtThemeApp() {
             state.exportProgress = 0 to 0
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val pendingFile = when (selectedBrand) {
-                        ThemeBrand.HUAWEI -> HuaweiThemesStorage.createPendingFile()
-                        ThemeBrand.XIAOMI -> XiaomiThemesStorage.createPendingFile()
-                    }
+                    val pendingFile = HuaweiThemesStorage.createPendingFile()
                     try {
-                        when (selectedBrand) {
-                            ThemeBrand.HUAWEI -> HwtExporter(activeRepository, context.contentResolver).export(
-                                components = state.components,
-                                request = state.asExportRequest(),
-                                destination = Uri.fromFile(pendingFile),
-                                onProgress = { current, total -> state.exportProgress = current to total },
-                            )
-
-                            ThemeBrand.XIAOMI -> MtzExporter(activeRepository, context.contentResolver).export(
-                                components = state.components,
-                                request = state.asExportRequest(),
-                                destination = Uri.fromFile(pendingFile),
-                                onProgress = { current, total -> state.exportProgress = current to total },
-                            )
-                        }
-                        when (selectedBrand) {
-                            ThemeBrand.HUAWEI -> HuaweiThemesStorage.publish(pendingFile, fileName)
-                            ThemeBrand.XIAOMI -> XiaomiThemesStorage.publish(pendingFile, fileName)
-                        }
+                        HwtExporter(activeRepository, context.contentResolver).export(
+                            components = state.components,
+                            request = state.asExportRequest(),
+                            destination = Uri.fromFile(pendingFile),
+                            onProgress = { current, total -> state.exportProgress = current to total },
+                        )
+                        HuaweiThemesStorage.publish(pendingFile, fileName)
                     } finally {
                         if (pendingFile.exists()) pendingFile.delete()
                     }
@@ -523,16 +425,8 @@ private fun HwtThemeApp() {
             state.exporting = false
             state.exportResult = result.fold(
                 onSuccess = { outputFile ->
-                    when (selectedBrand) {
-                        ThemeBrand.HUAWEI -> HuaweiThemesStorage.notifyCreated(context, outputFile)
-                        ThemeBrand.XIAOMI -> XiaomiThemesStorage.notifyCreated(context, outputFile)
-                    }
-                    val locations = when (selectedBrand) {
-                        ThemeBrand.HUAWEI -> listOf("Dahili depolama/${themeFolderLabel(selectedBrand)}/${outputFile.name}")
-                        ThemeBrand.XIAOMI -> XiaomiThemesStorage.themeFolders()
-                            .map { "Dahili depolama/MIUI/${it.name}/${outputFile.name}" }
-                            .distinct()
-                    }
+                    HuaweiThemesStorage.notifyCreated(context, outputFile)
+                    val locations = listOf("Dahili depolama/${themeFolderLabel()}/${outputFile.name}")
                     "Kaydedildi: ${locations.joinToString(" + ")}. Listede görünmezse Temalar uygulamasını kapatıp yeniden açın, ya da dosyalardan birine dokunup Temalar ile açın."
                 },
                 onFailure = { "Dışa aktarma hatası: ${it.message ?: it.javaClass.simpleName}" },
@@ -560,15 +454,8 @@ private fun HwtThemeApp() {
         pendingThemeExportName = null
         val autoSourcePending = autoSourcePermissionPending
         autoSourcePermissionPending = false
-        val selectedBrand = brand
-        val canWrite = when (selectedBrand) {
-            ThemeBrand.HUAWEI -> HuaweiThemesStorage.canWrite(context)
-            ThemeBrand.XIAOMI -> XiaomiThemesStorage.canWrite(context)
-        }
-        val canRead = when (selectedBrand) {
-            ThemeBrand.HUAWEI -> HuaweiThemesStorage.canRead(context)
-            ThemeBrand.XIAOMI -> XiaomiThemesStorage.canRead(context)
-        }
+        val canWrite = HuaweiThemesStorage.canWrite(context)
+        val canRead = HuaweiThemesStorage.canRead(context)
         if (canWrite && exportName != null) {
             exportToTheme(exportName)
         } else if (canRead && autoSourcePending) {
@@ -580,54 +467,28 @@ private fun HwtThemeApp() {
         }
     }
     fun requestDirectExport(fileName: String) {
-        val selectedBrand = brand
-        val canWrite = when (selectedBrand) {
-            ThemeBrand.HUAWEI -> HuaweiThemesStorage.canWrite(context)
-            ThemeBrand.XIAOMI -> XiaomiThemesStorage.canWrite(context)
-        }
-        if (canWrite) {
+        if (HuaweiThemesStorage.canWrite(context)) {
             exportToTheme(fileName)
             return
         }
         pendingThemeExportName = fileName
-        val requiresAllFiles = when (selectedBrand) {
-            ThemeBrand.HUAWEI -> HuaweiThemesStorage.requiresAllFilesAccess()
-            ThemeBrand.XIAOMI -> XiaomiThemesStorage.requiresAllFilesAccess()
-        }
-        if (requiresAllFiles) {
-            val intent = when (selectedBrand) {
-                ThemeBrand.HUAWEI -> HuaweiThemesStorage.allFilesAccessIntent(context)
-                ThemeBrand.XIAOMI -> XiaomiThemesStorage.allFilesAccessIntent(context)
-            }
-            allFilesAccessLauncher.launch(intent)
+        if (HuaweiThemesStorage.requiresAllFilesAccess()) {
+            allFilesAccessLauncher.launch(HuaweiThemesStorage.allFilesAccessIntent(context))
         } else {
             storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
     }
 
-    LaunchedEffect(brand) {
-        val selectedBrand = brand
+    LaunchedEffect(Unit) {
         // The working copy is session-scoped. A new app launch discovers the current
         // public theme automatically instead of asking the user to choose a file.
         context.cacheDir.resolve(SOURCE_SESSION_DIRECTORY).deleteRecursively()
-        val canRead = when (selectedBrand) {
-            ThemeBrand.HUAWEI -> HuaweiThemesStorage.canRead(context)
-            ThemeBrand.XIAOMI -> XiaomiThemesStorage.canRead(context)
-        }
-        if (canRead) {
+        if (HuaweiThemesStorage.canRead(context)) {
             autoSelectCurrentTheme()
         } else {
             autoSourcePermissionPending = true
-            val requiresAllFiles = when (selectedBrand) {
-                ThemeBrand.HUAWEI -> HuaweiThemesStorage.requiresAllFilesAccess()
-                ThemeBrand.XIAOMI -> XiaomiThemesStorage.requiresAllFilesAccess()
-            }
-            if (requiresAllFiles) {
-                val intent = when (selectedBrand) {
-                    ThemeBrand.HUAWEI -> HuaweiThemesStorage.allFilesAccessIntent(context)
-                    ThemeBrand.XIAOMI -> XiaomiThemesStorage.allFilesAccessIntent(context)
-                }
-                allFilesAccessLauncher.launch(intent)
+            if (HuaweiThemesStorage.requiresAllFilesAccess()) {
+                allFilesAccessLauncher.launch(HuaweiThemesStorage.allFilesAccessIntent(context))
             } else {
                 storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
@@ -639,7 +500,7 @@ private fun HwtThemeApp() {
         drawerContent = {
             ModalDrawerSheet {
                 Text(
-                    "Tema Yapıcı · ${brand.displayName}",
+                    "Tema Yapıcı · Huawei",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
@@ -712,48 +573,12 @@ private fun HwtThemeApp() {
                 when (page) {
                     EditorPage.METADATA -> MetadataPage(
                         state = state,
-                        brand = brand,
                         chooseHome = { pendingPopupImagePath = HOME_WALLPAPER_TOKEN; wallpaperPicker.launch(arrayOf("image/*")) },
                         chooseLock = { pendingPopupImagePath = LOCK_WALLPAPER_TOKEN; wallpaperPicker.launch(arrayOf("image/*")) },
                     )
 
-                    EditorPage.XIAOMI_PLUGINS -> if (brand == ThemeBrand.XIAOMI) {
-                        selectedXiaomiPlugin?.let { plugin ->
-                            XiaomiPluginEditor(
-                                state = state,
-                                target = plugin,
-                                onBack = { selectedXiaomiPlugin = null },
-                                chooseArchive = { kind ->
-                                    pendingXiaomiPluginKind = kind
-                                    xiaomiPluginArchivePicker.launch(
-                                        arrayOf("application/zip", "application/octet-stream", "*/*"),
-                                    )
-                                },
-                                chooseResourceFile = { resource ->
-                                    pendingXiaomiPluginFileKey = xiaomiPluginFileKey(
-                                        resource.outerEntryName,
-                                        resource.path,
-                                    )
-                                    xiaomiPluginFilePicker.launch(arrayOf("image/*"))
-                                },
-                            )
-                        } ?: XiaomiPluginsPage(
-                            state = state,
-                            editPlugin = { plugin -> selectedXiaomiPlugin = plugin },
-                            chooseArchive = { kind ->
-                                pendingXiaomiPluginKind = kind
-                                xiaomiPluginArchivePicker.launch(
-                                    arrayOf("application/zip", "application/octet-stream", "*/*"),
-                                )
-                            },
-                        )
-                    } else {
-                        Text("Xiaomi eklentileri yalnızca Xiaomi biçiminde kullanılabilir.")
-                    }
-
                     EditorPage.FONTS -> FontsPage(
                         state = state,
-                        brand = brand,
                         message = fontError,
                         chooseRegular = {
                             pendingFont = FontSelection.REGULAR
@@ -833,21 +658,14 @@ private fun HwtThemeApp() {
 
                     EditorPage.CONTROL_CENTER -> ControlCenterPage(
                         state = state,
-                        brand = brand,
                         chooseImage = { component, resourcePaths ->
                             pendingControlCenterImage = component to resourcePaths
                             controlCenterImagePicker.launch(arrayOf("image/*"))
-                        },
-                        decodeDrawable = { componentEntryName, resourcePath ->
-                            val repo = repository
-                            if (repo == null) null
-                            else decodeThemeDrawable(repo, state.components, componentEntryName, resourcePath)
                         },
                     )
 
                     EditorPage.ICONS -> IconsPage(
                         state = state,
-                        brand = brand,
                         chooseIcon = { slot ->
                             pendingIconSlot = slot
                             iconPicker.launch(arrayOf("image/*"))
@@ -866,11 +684,10 @@ private fun HwtThemeApp() {
 
                     EditorPage.EXPORT -> ExportPage(
                         state = state,
-                        brand = brand,
                         startExport = {
                             val invalid = invalidColorEntries(state)
                             if (state.sourceLoaded && invalid.isEmpty()) {
-                                requestDirectExport(themeFileName(state.title, brand))
+                                requestDirectExport(themeFileName(state.title))
                             } else if (!state.sourceLoaded) {
                                 state.exportResult = "Önce kaynak tema paketinin yüklenmesini bekleyin."
                             } else {
@@ -879,10 +696,7 @@ private fun HwtThemeApp() {
                         },
                         openThemesApp = {
                             val launch = context.packageManager.getLaunchIntentForPackage(
-                                when (brand) {
-                                    ThemeBrand.XIAOMI -> "com.android.thememanager"
-                                    else -> "com.huawei.android.thememanager"
-                                },
+                                "com.huawei.android.thememanager",
                             )
                             if (launch != null) context.startActivity(launch)
                             else state.exportResult = (state.exportResult ?: "") +

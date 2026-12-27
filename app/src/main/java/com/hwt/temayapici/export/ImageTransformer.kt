@@ -273,7 +273,7 @@ class ImageTransformer(private val contentResolver: ContentResolver) {
     }
 
     /**
-     * Maske sistemi olmayan temalar (ör. Xiaomi) için şekli PNG'nin içine
+     * Maske sistemi olmayan çağrılar için şekli PNG'nin içine
      * işler: 192×192 saydam zeminde seçili şekle kırpır, varsa çerçeve
      * rengiyle kontur çizer. Özel PNG maske olarak uygulanır.
      */

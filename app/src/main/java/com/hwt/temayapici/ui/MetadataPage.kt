@@ -32,17 +32,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hwt.temayapici.editor.EditorState
 import com.hwt.temayapici.editor.selectedWallpaperBitmap
-import com.hwt.temayapici.model.ThemeBrand
 import com.hwt.temayapici.ui.common.FileChoice
 
 @Composable
 fun MetadataPage(
     state: EditorState,
-    brand: ThemeBrand?,
     chooseHome: () -> Unit,
     chooseLock: () -> Unit,
 ) {
-    val formatName = brand?.shortFormatName ?: "tema"
+    val formatName = "HWT"
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),

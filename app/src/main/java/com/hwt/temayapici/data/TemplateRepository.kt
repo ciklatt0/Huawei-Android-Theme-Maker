@@ -24,8 +24,6 @@ class TemplateRepository private constructor(
     private val sourceComponents: Map<String, File>,
     private val sourceComponentCatalog: List<TemplateComponent>?,
 ) : ThemeRepository {
-    override val brand: com.hwt.temayapici.model.ThemeBrand = com.hwt.temayapici.model.ThemeBrand.HUAWEI
-
     /** True when this repository was created from the user's device HWT copy. */
     override val isDeviceSource: Boolean
         get() = sourceHwt != null
@@ -112,7 +110,6 @@ class TemplateRepository private constructor(
             // (Spring.hwt içindeki “Yeni klasör (4).hwt” gibi) bileşen sanılmamalı.
             if (normalized.contains('/') || normalized.startsWith(".")) return false
             if (normalized.endsWith(".hwt", ignoreCase = true) ||
-                normalized.endsWith(".mtz", ignoreCase = true) ||
                 normalized.endsWith(".partial", ignoreCase = true)
             ) return false
             // HWT component entries are ZIP data even when their outer name has no extension.

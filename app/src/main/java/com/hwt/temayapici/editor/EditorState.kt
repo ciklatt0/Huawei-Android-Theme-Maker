@@ -14,14 +14,10 @@ import com.hwt.temayapici.model.PopupCorner
 import com.hwt.temayapici.model.PopupDecoration
 import com.hwt.temayapici.model.PopupImageTarget
 import com.hwt.temayapici.model.TemplateComponent
-import com.hwt.temayapici.model.ThemeBrand
 import com.hwt.temayapici.model.ThemeMetadata
-import com.hwt.temayapici.model.XiaomiPluginKind
-import com.hwt.temayapici.model.XiaomiPluginTarget
 import com.hwt.temayapici.util.isValidHexColor
 
 class EditorState {
-    var brand by mutableStateOf<ThemeBrand?>(null)
     var loading by mutableStateOf(false)
     var failure by mutableStateOf<String?>(null)
     var sourcePackageName by mutableStateOf<String?>(null)
@@ -31,11 +27,10 @@ class EditorState {
     var frameworkThemes by mutableStateOf<List<AppThemeInfo>>(emptyList())
     var popupTargets by mutableStateOf<List<PopupImageTarget>>(emptyList())
     var launcherSlots by mutableStateOf<List<LauncherIconSlot>>(emptyList())
-    var xiaomiPlugins by mutableStateOf<List<XiaomiPluginTarget>>(emptyList())
-    /** SystemUI drawable bitmap paths for Xiaomi per-tile icon editing. */
+    /** Kontrol paneli medya/ses görsellerini bulmak için SystemUI drawable yolları. */
     var systemUiDrawables by mutableStateOf<List<String>>(emptyList())
 
-    var title by mutableStateOf("Yeni Tema")
+    var title by mutableStateOf("Yeni HWT Tema")
     // Yazar el ile girilmiyor; her temada otomatik olarak bu isim yazılır.
     var author by mutableStateOf("littleottomanciklat")
     var version by mutableStateOf("12.0.0")
@@ -57,9 +52,6 @@ class EditorState {
     val popupDecorations = mutableStateMapOf<String, PopupDecoration>()
     val popupCornerImages = mutableStateMapOf<PopupCorner, Uri>()
     val iconOverrides = mutableStateMapOf<String, Uri>()
-    val xiaomiPluginArchiveOverrides = mutableStateMapOf<XiaomiPluginKind, Uri>()
-    val xiaomiPluginFileOverrides = mutableStateMapOf<String, Uri>()
-    val xiaomiPluginColorOverrides = mutableStateMapOf<String, String>()
 
     var exporting by mutableStateOf(false)
     var exportProgress by mutableStateOf(0 to 0)
@@ -78,21 +70,16 @@ class EditorState {
         iconFrameColor = "#00000000"
         iconFrameOutline = false
         iconOpacity = 100f
-        xiaomiPluginArchiveOverrides.clear()
-        xiaomiPluginFileOverrides.clear()
-        xiaomiPluginColorOverrides.clear()
         exportResult = null
     }
 }
 
 data class LoadedTemplate(
-    val brand: ThemeBrand,
     val components: List<TemplateComponent>,
     val appThemes: List<AppThemeInfo>,
     val frameworkThemes: List<AppThemeInfo>,
     val popupTargets: List<PopupImageTarget>,
     val launcherSlots: List<LauncherIconSlot>,
-    val xiaomiPlugins: List<XiaomiPluginTarget>,
     val systemUiDrawables: List<String> = emptyList(),
 )
 
@@ -125,9 +112,6 @@ fun EditorState.asExportRequest() = ExportRequest(
     boldFont = boldFont,
     homeWallpaper = homeWallpaper,
     lockWallpaper = lockWallpaper,
-    xiaomiPluginArchiveOverrides = xiaomiPluginArchiveOverrides.toMap(),
-    xiaomiPluginFileOverrides = xiaomiPluginFileOverrides.toMap(),
-    xiaomiPluginColorOverrides = xiaomiPluginColorOverrides.toMap(),
     iconPackageNames = buildSet {
         launcherSlots.forEach { slot ->
             add(slot.packageName)

@@ -24,19 +24,11 @@ android {
             // "uygulama yüklenmedi" hatası verir. Bu kimlik yan yana kurulmasını sağlar.
             applicationId = "com.hwt.temayapici.rebuilt"
             manifestPlaceholders["appLabel"] = "HWT Tema Yapıcı (Yeni)"
-            buildConfigField("String", "BUILD_BRAND", "\"HUAWEI\"")
-        }
-        create("xiaomi") {
-            dimension = "brand"
-            applicationId = "com.hwt.temayapici.xiaomi"
-            manifestPlaceholders["appLabel"] = "MTZ Tema Yapıcı"
-            buildConfigField("String", "BUILD_BRAND", "\"XIAOMI\"")
         }
     }
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 
     compileOptions {

@@ -57,7 +57,6 @@ import com.hwt.temayapici.editor.selectedIconBitmap
 import com.hwt.temayapici.editor.selectedWallpaperBitmap
 import com.hwt.temayapici.model.IconFrameStyle
 import com.hwt.temayapici.model.LauncherIconSlot
-import com.hwt.temayapici.model.ThemeBrand
 import com.hwt.temayapici.ui.common.HexColorField
 
 private fun frameClipShape(style: IconFrameStyle?): Shape = when (style) {
@@ -73,7 +72,6 @@ private fun frameClipShape(style: IconFrameStyle?): Shape = when (style) {
 @Composable
 fun IconsPage(
     state: EditorState,
-    brand: ThemeBrand,
     chooseIcon: (LauncherIconSlot) -> Unit,
     chooseFrame: () -> Unit,
     onFrameStyleChange: (IconFrameStyle?) -> Unit,
@@ -95,14 +93,13 @@ fun IconsPage(
         }
         item {
             Text(
-                "Mevcut uygulama ikonunu koruyabilir veya ${brand.shortFormatName} için yeni bir PNG seçebilirsiniz. Şekil sadece kırpar; çizgi ve arka plan kartı varsayılan olarak kapalıdır.",
+                "Mevcut uygulama ikonunu koruyabilir veya HWT için yeni bir PNG seçebilirsiniz. Şekil sadece kırpar; çizgi ve arka plan kartı varsayılan olarak kapalıdır.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         item {
             IconFrameEditor(
-                brand = brand,
                 style = state.iconFrameStyle,
                 customImage = state.iconFrameImage,
                 frameColor = state.iconFrameColor,
@@ -134,7 +131,6 @@ fun IconsPage(
         item {
             IconPhonePreview(
                 state = state,
-                brand = brand,
                 frameStyle = state.iconFrameStyle,
                 frameColor = state.iconFrameColor,
                 drawOutline = iconFrameOutline,
@@ -162,8 +158,7 @@ fun IconsPage(
             items(visibleSlots, key = { it.entryName }) { slot ->
                 IconMappingCard(
                     slot = slot,
-                    brand = brand,
-                    selectedIcon = state.iconOverrides[iconOverrideKey(slot, brand)],
+                    selectedIcon = state.iconOverrides[iconOverrideKey(slot)],
                     onChoose = { chooseIcon(slot) },
                 )
             }
@@ -173,7 +168,6 @@ fun IconsPage(
 
 @Composable
 fun IconFrameEditor(
-    brand: ThemeBrand,
     style: IconFrameStyle?,
     customImage: Uri?,
     frameColor: String,
@@ -192,15 +186,10 @@ fun IconFrameEditor(
         ) {
             Text("İkon şekli", fontWeight = FontWeight.SemiBold)
             Text(
-                when {
-                    style == IconFrameStyle.NONE ->
-                        "\"Yok\" varsayılandır: şekil uygulanmaz, seçtiğin PNG ham görsel olarak yazılır."
-
-                    brand == ThemeBrand.HUAWEI ->
-                        "Şekil sadece ikonu kırpar; arka plan kartı ve kontur çizgisi eklenmez."
-
-                    else ->
-                        "Şekil seçtiğin PNG'ye işlenir; arka plan kartı ve kontur çizgisi eklenmez."
+                if (style == IconFrameStyle.NONE) {
+                    "\"Yok\" varsayılandır: şekil uygulanmaz, seçtiğin PNG ham görsel olarak yazılır."
+                } else {
+                    "Şekil sadece ikonu kırpar; arka plan kartı ve kontur çizgisi eklenmez."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -320,7 +309,6 @@ fun IconFrameEditor(
 @Composable
 fun IconPhonePreview(
     state: EditorState,
-    brand: ThemeBrand,
     frameStyle: IconFrameStyle?,
     frameColor: String,
     drawOutline: Boolean,
@@ -393,7 +381,7 @@ fun IconPhonePreview(
                             rowSlots.forEach { slot ->
                                 PhonePreviewIcon(
                                     slot = slot,
-                                    replacement = state.iconOverrides[iconOverrideKey(slot, brand)],
+                                    replacement = state.iconOverrides[iconOverrideKey(slot)],
                                     context = context,
                                     frameStyle = frameStyle,
                                     frameColor = frameColor,
@@ -468,7 +456,6 @@ fun PhonePreviewIcon(
 @Composable
 fun IconMappingCard(
     slot: LauncherIconSlot,
-    brand: ThemeBrand,
     selectedIcon: Uri?,
     onChoose: () -> Unit,
 ) {
@@ -507,7 +494,7 @@ fun IconMappingCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "${brand.shortFormatName} çıktısı: PNG · 192 × 192",
+                    "HWT çıktısı: PNG · 192 × 192",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )

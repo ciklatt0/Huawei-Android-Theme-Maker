@@ -3,7 +3,6 @@ package com.hwt.temayapici.editor
 import com.hwt.temayapici.model.AppThemeInfo
 import com.hwt.temayapici.model.PopupImageTarget
 import com.hwt.temayapici.model.ThemeColor
-import com.hwt.temayapici.model.ThemeBrand
 import com.hwt.temayapici.util.SYSTEM_UI_COMPONENT
 
 data class ControlCenterColorSpec(
@@ -134,78 +133,6 @@ val CONTROL_CENTER_HIT_TARGETS = listOf(
     ControlCenterHitTarget("Hesap makinesi", .738f, .756f, .163f, .11f, listOf(CONTROL_CENTER_COLORS[4])),
     ControlCenterHitTarget("Parlaklık", .09f, .87f, .82f, .08f, listOf(CONTROL_CENTER_COLORS[2]), CONTROL_CENTER_SLIDER_THUMB),
 )
-
-/** MIUI uses a different resource vocabulary for the same quick-settings surfaces. */
-val XIAOMI_CONTROL_CENTER_COLORS = listOf(
-    ControlCenterColorSpec(
-        title = "Panel arka planı",
-        description = "MIUI bildirim ve kontrol paneli yüzeyleri.",
-        colorNames = setOf(
-            "notification_panel_background_keyguard",
-            "qs_customize_background_color1",
-            "qs_brightness_background_color",
-            "notification_guts_bg_color",
-            "recent_menu_bg_color",
-            "qs_detail_item_primary_text_color",
-        ),
-    ),
-    ControlCenterColorSpec(
-        title = "Cam / karartma",
-        description = "MIUI panelinin saydam karartma ve bölücü katmanları.",
-        colorNames = setOf(
-            "recent_dock_view_background_color",
-            "qs_panel_expand_indicator_color",
-            "qs_divider_color",
-            "fold_dividing_line_color",
-            "mask_view_pressed",
-        ),
-    ),
-    ControlCenterColorSpec(
-        title = "Etkin düğme ve kaydırıcı",
-        description = "MIUI açık kısayol, parlaklık ve ilerleme renkleri.",
-        colorNames = setOf(
-            "qs_brightness_progress_color",
-            "notification_actions_button_color",
-            "recent_tick_anim_color",
-            "sliding_button_bar_on_light",
-            "sliding_btn_slider_on_normal_color_light",
-            "progressPrimaryColor",
-            "seekbar_progress_color",
-        ),
-    ),
-    ControlCenterColorSpec(
-        title = "Etkin simge",
-        description = "Açık durumdaki MIUI kısayol simgeleri.",
-        colorNames = setOf(
-            "qs_tile_icon_enabled_color",
-            "qs_tile_icon_bg_enabled_color",
-            "qs_detail_item_selected_color",
-        ),
-    ),
-    ControlCenterColorSpec(
-        title = "Pasif kutucuk",
-        description = "Kapalı durumdaki MIUI kısayol kutucukları.",
-        colorNames = setOf(
-            "qs_tile_icon_disabled_color",
-            "qs_tile_icon_bg_disabled_color",
-            "qs_tile_label_text_color_secondary",
-            "qs_tile_label_text_color",
-        ),
-    ),
-)
-
-val XIAOMI_CONTROL_CENTER_HIT_TARGETS = listOf(
-    ControlCenterHitTarget("MIUI medya paneli", .06f, .17f, .42f, .19f, listOf(XIAOMI_CONTROL_CENTER_COLORS[0], XIAOMI_CONTROL_CENTER_COLORS[1])),
-    ControlCenterHitTarget("MIUI Wi-Fi / Bluetooth", .51f, .17f, .42f, .19f, listOf(XIAOMI_CONTROL_CENTER_COLORS[2], XIAOMI_CONTROL_CENTER_COLORS[3])),
-    ControlCenterHitTarget("MIUI hızlı ayarlar", .06f, .29f, .88f, .47f, listOf(XIAOMI_CONTROL_CENTER_COLORS[2], XIAOMI_CONTROL_CENTER_COLORS[3], XIAOMI_CONTROL_CENTER_COLORS[4])),
-    ControlCenterHitTarget("MIUI parlaklık", .08f, .80f, .84f, .12f, listOf(XIAOMI_CONTROL_CENTER_COLORS[2])),
-)
-
-fun controlCenterColorSpecs(brand: ThemeBrand): List<ControlCenterColorSpec> =
-    if (brand == ThemeBrand.XIAOMI) XIAOMI_CONTROL_CENTER_COLORS else CONTROL_CENTER_COLORS
-
-fun controlCenterHitTargets(brand: ThemeBrand): List<ControlCenterHitTarget> =
-    if (brand == ThemeBrand.XIAOMI) XIAOMI_CONTROL_CENTER_HIT_TARGETS else CONTROL_CENTER_HIT_TARGETS
 
 fun controlCenterTargets(
     themes: List<AppThemeInfo>,
