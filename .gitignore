@@ -6,6 +6,8 @@ app/build/
 local.properties
 *.iml
 .DS_Store
+.idea/
+gradle/gradle-daemon-jvm.properties
 
 # Tema / araştırma artifaktları (kökte 200MB+ binary var, versiyonlama)
 *.mtz
@@ -15,7 +17,6 @@ local.properties
 *.mrm
 alınan-temalar/
 device-*.mtz
-xiaomi-*.mtz
 tmp-*.mtz
 original-*.mtz
 thememanager-*.apk
