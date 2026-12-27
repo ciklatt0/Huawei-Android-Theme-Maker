@@ -1,69 +1,69 @@
-# HWT Tema Yapıcı
+# HWT Theme Builder
 
-Huawei EMUI için HWT tema düzenleyicisidir. Uygulama APK içine gömülü bir tema paketini düzenlemez; açılışta telefondaki mevcut HWT paketinin geçici kopyasını kullanır.
+An HWT theme editor for Huawei EMUI. The app does not edit a theme package bundled inside the APK; at launch it works on a temporary copy of the current HWT package on the device.
 
-> 🚧 **Bu proje yapım aşamasındadır (WIP).** Henüz bitmemiştir; bazı özellikler gerçek Huawei cihazda doğrulanmamıştır.
+> **Work in progress (WIP).** This project is not finished yet; some features have not been verified on a real Huawei device.
 
-## Kaynak paket desteği
+## Source package support
 
-1. Açılışta telefonda erişilebilir `.hwt` paketleri otomatik aranır.
-2. Kaynak paket uygulamanın geçici `cache` alanına kopyalanır; telefondaki özgün dosya değiştirilmez.
-3. HWT içinde `theme.xml` kaynakları, paket arşivleri, ikon arşivi, duvar kâğıtları ve fontlar okunur.
+1. On launch, the app automatically scans for `.hwt` packages that are accessible on the device.
+2. The source package is copied into the app's temporary `cache` directory; the original file on the device is not modified.
+3. From the HWT, the app reads `theme.xml` resources, package archives, the icon archive, wallpapers and fonts.
 
-## Kaynak paket akışı
+## Source package flow
 
-Bulunan dosya uygulamanın geçici `cache` alanına çalışma kopyası olarak alınır. Paketler ve tema XML dosyaları bu kopyadan taranır; renk, pop-up, uygulama arka planı, ikon, kontrol paneli ve font düzenlemeleri yalnızca kopyaya uygulanır. Uygulama yeniden açıldığında çalışma kopyası temizlenir ve kaynak paket yeniden bulunur.
+The discovered file is taken as a working copy in the app's temporary `cache` directory. Packages and theme XML files are scanned from that copy; color, pop-up, app background, icon, control panel and font changes are applied only to the copy. When the app is reopened, the working copy is cleared and the source package is discovered again.
 
-Android aktif temanın özel klasör yollarını uygulamalara tek bir genel API ile sunmadığı için uygulama erişilebilir ortak `Huawei/Themes` konumunu tarar. Ağ erişimi kullanılmaz.
+Android does not expose the private directory paths of the active theme to third-party apps through a single public API, so the app scans the shared, accessible `Huawei/Themes` location. No network access is used.
 
-Uygula düğmesi, çıktı konumu sormadan `.hwt` dosyasını `Dahili depolama/Huawei/Themes` içine yazar. Yazma sonrası dosya herkese okunabilir yapılır, `MediaScanner` taramasına ek olarak `MEDIA_SCANNER_SCAN_FOLDER` ve `MEDIA_SCANNER_SCAN_FILE` yayınları gönderilir; böylece Temalar uygulaması listeyi yeniden başlatmadan yeniler. Buna rağmen görünmezse Temalar uygulamasını kapatıp yeniden açın. Android 11 ve üzerindeki ilk kullanımda yalnızca sistemin “tüm dosyalara erişim” izni bir kez verilir; klasör seçicisi açılmaz. HWT içindeki mevcut `preview`, duvar kâğıdı ve seçilmemiş bileşenler korunur; ikon seçildiğinde özgün `icons` arşivi korunarak yalnız seçilen paket ikonları değiştirilir. İkon sayfasında şekil (kare, yuvarlatılmış, daire, squircle veya özel PNG), ince kontur/çerçeve, arka plan kartı ve tüm ikonlar için opaklık ayarlanabilir.
+The Apply button writes the `.hwt` file into `Internal storage/Huawei/Themes` without asking for an output location. After writing, the file is made world-readable and, in addition to a `MediaScanner` scan, `MEDIA_SCANNER_SCAN_FOLDER` and `MEDIA_SCANNER_SCAN_FILE` broadcasts are sent so the Themes app refreshes its list without a restart. If the theme still does not appear, close and reopen the Themes app. On the first run on Android 11 and later, the user only has to grant the system's "all files access" permission once; no folder picker is shown. The existing `preview`, wallpapers and unselected components inside the HWT are preserved; when icons are selected, the original `icons` archive is kept and only the selected app icons are replaced. The Icons page lets you adjust the shape (square, rounded, circle, squircle or custom PNG), thin outline/frame, background card and opacity for all icons.
 
-## Derleme
+## Build
 
-Android Studio ile projeyi açıp `huawei` varyantını derleyin:
+Open the project in Android Studio and build the `huawei` variant:
 
-| Varyant | Paket adı | Çıktı |
+| Variant | Package name | Output |
 |---|---|---|
 | `huaweiDebug` | `com.hwt.temayapici.rebuilt` | `app/build/outputs/apk/huawei/debug/app-huawei-debug.apk` |
 
-Gradle wrapper (`gradlew`) repoya eklidir. JDK 21 + Android SDK 36 gerekir:
+The Gradle wrapper (`gradlew`) is included in the repository. JDK 21 and Android SDK 36 are required:
 
 ```
 ./gradlew.bat :app:assembleHuaweiDebug
 ./gradlew.bat :app:testHuaweiDebugUnitTest
 ```
 
-> Not: Proje yolu Türkçe karakter içeriyorsa (`Yeni klasör` gibi) AGP 9 unit-test worker classpath bug'ı yüzünden flavour test görevleri `ClassNotFoundException` verir. Derleme başarılı olur, testler koşmaz. Çözüm: projeyi ASCII bir yola kopyalayıp testleri orada koşun (`C:\tmp\HwtAscii` gibi). Kalıcı çözüm için projeyi ASCII bir klasöre taşımayı planlayın.
+> Note: If the project path contains Turkish characters (such as `Yeni klasör`), flavor unit-test tasks fail with `ClassNotFoundException` because of an AGP 9 unit-test worker classpath bug. The build succeeds, but the tests do not run. Workaround: copy the project to an ASCII path and run the tests there (for example `C:\tmp\HwtAscii`). The permanent fix is to move the project into an ASCII folder.
 
-## Mimari
+## Architecture
 
 ```
 app/src/main/java/com/hwt/temayapici/
-  MainActivity.kt          # wizard akışı + izin/picker orkestrasyonu
+  MainActivity.kt          # wizard flow + permission/picker orchestration
   editor/
     EditorState.kt         # EditorState + asExportRequest + isRequestValid/invalidColorEntries
-    EditorPage.kt          # wizard sayfaları + FontSelection
-    ControlCenter.kt       # kontrol paneli renk/hit-target + helpers
-    EditorHelpers.kt       # launcher slot, label, ikon bitmap, font magic
+    EditorPage.kt          # wizard pages + FontSelection
+    ControlCenter.kt       # control center colors/hit targets + helpers
+    EditorHelpers.kt       # launcher slots, labels, icon bitmaps, font magic bytes
   ui/
     MetadataPage.kt, FontsPage.kt, ExportPage.kt
     AppColors.kt, Popup.kt, ControlCenterUi.kt
     IconsUi.kt
     common/Common.kt       # WizardNavigationBar, FileChoice, LoadingPane
-    common/ColorPicker.kt  # HexColorField, palet, HSVA slider'ları
+    common/ColorPicker.kt  # HexColorField, palette, HSVA sliders
   util/
-    ThemeKeys.kt           # override key üretimi + themeFileName + HEX_COLOR
-    ThemeConstants.kt      # SYSTEM_UI_COMPONENT, token'lar, session dir
-    ColorUtils.kt          # Hsva + hex/HSVA dönüşümleri
-  data/                    # ThemeRepository + HWT okuyucu + ThemeXml
+    ThemeKeys.kt           # override key generation + themeFileName + HEX_COLOR
+    ThemeConstants.kt      # SYSTEM_UI_COMPONENT, tokens, session directory
+    ColorUtils.kt          # Hsva + hex/HSVA conversions
+  data/                    # ThemeRepository + HWT reader + ThemeXml
   export/                  # HwtExporter + HuaweiThemesStorage + ImageTransformer
   model/                   # ThemeModels
-app/src/test/              # JVM unit testleri (ThemeXml, Classifier, Keys, Validation)
+app/src/test/              # JVM unit tests (ThemeXml, Classifier, Keys, Validation)
 ```
 
-`MainActivity` içindeki saf mantık `editor/` + `util/` paketlerine taşındı; UI sayfalarının `ui/` paketine bölünmesi sürüyor.
+Pure logic from `MainActivity` has been moved into the `editor/` and `util/` packages; splitting the UI pages into the `ui/` package is still in progress.
 
-## Font notları
+## Font notes
 
-* `HwtExporter` fontları `fonts/Roboto-*.ttf + DroidSans*.ttf` olarak yazar (EMUI 10/11 konvansiyonu).
-* `HuaweiThemesStorage.prepareWorkingCopy()` eksik framework'leri başka HWT'den tamamlar.
+* `HwtExporter` writes fonts as `fonts/Roboto-*.ttf + DroidSans*.ttf` (EMUI 10/11 convention).
+* `HuaweiThemesStorage.prepareWorkingCopy()` completes missing frameworks from another HWT.
